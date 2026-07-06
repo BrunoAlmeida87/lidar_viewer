@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador GLTF/GLB - LIDAR iPhone</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.158.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/"
+            }
+        }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            color: white;
+            overflow: hidden;
+        }
+
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+        }
+
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            min-width: 280px;
+            max-height: 80vh;
+            overflow-y: auto;
+            transition: all 0.3s ease;
+        }
+
+        #controls.collapsed {
+            min-width: 200px;
+            max-height: 120px;
+            overflow: hidden;
+        }
+
+        .controls-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            padding-bottom: 10px;
+        }
+
+        .controls-title {
+            color: #64ffda;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .collapse-btn {
+            background: rgba(100, 255, 218, 0.2);
+            border: 1px solid #64ffda;
+            color: #64ffda;
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s ease;
+        }
+
+        .collapse-btn:hover {
+            background: rgba(100, 255, 218, 0.3);
+        }
+
+        .collapsible-content {
+            transition: all 0.3s ease;
+        }
+
+        #controls.collapsed .collapsible-content {
+            display: none;
+        }
+
+        .performance-info {
+            background: rgba(100, 255, 218, 0.1);
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 3px solid #64ffda;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group h3 {
+            color: #64ffda;
+            margin-bottom: 10px;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+            width: 100%;
+        }
+
+        .file-input {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .file-input-button {
+            display: block;
+            padding: 12px 20px;
+            background: linear-gradient(45deg, #64ffda, #00bcd4);
+            color: #1a1a2e;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            text-align: center;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+
+        .file-input-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(100, 255, 218, 0.3);
+        }
+
+        .slider-container {
+            margin: 10px 0;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #b0bec5;
+        }
+
+        .slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.2);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #64ffda;
+            cursor: pointer;
+            border: 2px solid #1a1a2e;
+        }
+
+        .checkbox-container {
+            display: flex;
+            align-items: center;
+            margin: 8px 0;
+        }
+
+        .checkbox {
+            margin-right: 10px;
+            transform: scale(1.2);
+        }
+
+        .button {
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .button:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            max-width: 300px;
+            transition: all 0.3s ease;
+        }
+
+        #info.collapsed {
+            max-height: 40px;
+            overflow: hidden;
+        }
+
+        .info-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            padding-bottom: 8px;
+        }
+
+        .info-title {
+            font-weight: bold;
+            color: #64ffda;
+        }
+
+        .info-collapse-btn {
+            background: rgba(100, 255, 218, 0.2);
+            border: 1px solid #64ffda;
+            color: #64ffda;
+            padding: 2px 6px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .info-collapse-btn:hover {
+            background: rgba(100, 255, 218, 0.3);
+        }
+
+        .info-content {
+            transition: all 0.3s ease;
+        }
+
+        #info.collapsed .info-content {
+            display: none;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            display: none;
+        }
+
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid #64ffda;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .drag-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(100, 255, 218, 0.1);
+            border: 3px dashed #64ffda;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #64ffda;
+            z-index: 1000;
+        }
+
+        .measurement-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 4px;
+            font-size: 11px;
+            border-left: 3px solid #64ffda;
+        }
+
+        .measurement-item:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .measurement-distance {
+            font-weight: bold;
+            color: #64ffda;
+            font-size: 12px;
+        }
+
+        .measurement-controls {
+            margin-top: 5px;
+        }
+
+        .measurement-controls button {
+            padding: 2px 6px;
+            font-size: 10px;
+            margin-right: 3px;
+        }
+
+        #memoryInfo {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            color: #64ffda;
+        }
+
+        .measurement-label {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: #64ffda;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        #error {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            display: none;
+            max-width: 400px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="canvas-container"></div>
+        
+        <div class="drag-overlay" id="dragOverlay">
+            <div>Solte o arquivo GLTF/GLB aqui</div>
+        </div>
+
+        <div id="controls">
+            <div class="controls-header">
+                <div class="controls-title">🎛️ Controles LIDAR</div>
+                <button class="collapse-btn" id="collapseBtn">➖ Minimizar</button>
+            </div>
+            
+            <div class="performance-info">
+                <strong>⚡ Performance:</strong><br>
+                <span id="fpsCounter">FPS: --</span> | 
+                <span id="qualityInfo">Qualidade: Balanceada</span><br>
+                <span id="memoryUsage">Memória: -- MB</span> | 
+                <span id="memoryStatus">Monitorando...</span>
+            </div>
+
+            <div class="collapsible-content">
+                <div class="control-group">
+                    <h3>📁 Carregar Arquivo</h3>
+                    <div class="file-input-wrapper">
+                        <input type="file" id="fileInput" class="file-input" accept=".gltf,.glb">
+                        <label for="fileInput" class="file-input-button">
+                            Selecionar GLTF/GLB
+                        </label>
+                    </div>
+                </div>
+
+            <div class="control-group">
+                <h3>💡 Iluminação Avançada</h3>
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Luz Principal</span>
+                        <span id="lightIntensityValue">1.2</span>
+                    </div>
+                    <input type="range" id="lightIntensity" class="slider" min="0" max="5" step="0.1" value="1.2">
+                </div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Luz Ambiente</span>
+                        <span id="ambientIntensityValue">0.4</span>
+                    </div>
+                    <input type="range" id="ambientIntensity" class="slider" min="0" max="2" step="0.1" value="0.4">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Exposição HDR</span>
+                        <span id="exposureValue">1.0</span>
+                    </div>
+                    <input type="range" id="exposure" class="slider" min="0.1" max="3" step="0.1" value="1.0">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Ângulo da Luz</span>
+                        <span id="lightAngleValue">45°</span>
+                    </div>
+                    <input type="range" id="lightAngle" class="slider" min="0" max="360" step="15" value="45">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Altura da Luz</span>
+                        <span id="lightHeightValue">10</span>
+                    </div>
+                    <input type="range" id="lightHeight" class="slider" min="2" max="20" step="1" value="10">
+                </div>
+
+                <div class="checkbox-container">
+                    <input type="checkbox" id="softShadows" class="checkbox" checked>
+                    <label for="softShadows">Sombras Suaves</label>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>⚡ Qualidade & Performance</h3>
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Resolução</span>
+                        <span id="pixelRatioValue">Auto</span>
+                    </div>
+                    <input type="range" id="pixelRatio" class="slider" min="0.5" max="3" step="0.25" value="0">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Qualidade das Sombras</span>
+                        <span id="shadowQualityValue">Alta</span>
+                    </div>
+                    <input type="range" id="shadowQuality" class="slider" min="1" max="4" step="1" value="3">
+                </div>
+
+                <div class="checkbox-container">
+                    <input type="checkbox" id="antialiasing" class="checkbox" checked>
+                    <label for="antialiasing">Anti-Aliasing Avançado</label>
+                </div>
+
+                <div class="checkbox-container">
+                    <input type="checkbox" id="hdrRendering" class="checkbox" checked>
+                    <label for="hdrRendering">Renderização HDR</label>
+                </div>
+
+                <button class="button" id="maxQuality">🔥 Qualidade Máxima</button>
+                <button class="button" id="balancedQuality">⚖️ Balanceado</button>
+            </div>
+
+            <div class="control-group">
+                <h3>📏 Ferramenta de Medição</h3>
+                <div class="checkbox-container">
+                    <input type="checkbox" id="measurementMode" class="checkbox">
+                    <label for="measurementMode">Modo Medição</label>
+                    <span id="measurementStatus" style="margin-left: 10px; font-weight: bold; color: #64ffda;"></span>
+                </div>
+                
+                <div id="measurementInstructions" style="display: none; padding: 8px; background: rgba(100, 255, 218, 0.1); border-radius: 4px; margin: 8px 0; font-size: 11px;">
+                    🎯 <strong>MODO ATIVO!</strong><br>
+                    • Cursor deve estar como cruz (+)<br>
+                    • Clique nos pontos do modelo 3D<br>
+                    • Desmarque para voltar à navegação
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Tamanho dos Labels</span>
+                        <span id="labelSizeValue">1.0x</span>
+                    </div>
+                    <input type="range" id="labelSize" class="slider" min="0.5" max="3" step="0.1" value="1.0">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Tamanho dos Pontos</span>
+                        <span id="pointSizeValue">1.0x</span>
+                    </div>
+                    <input type="range" id="pointSize" class="slider" min="0.5" max="2.5" step="0.1" value="1.0">
+                </div>
+                
+                <button class="button" id="clearMeasurements">🗑️ Limpar Medições</button>
+                <button class="button" id="exportMeasurements">📋 Exportar Medições</button>
+                <button class="button" id="testCursor" style="font-size: 10px;">🔧 Testar Cursor</button>
+                
+                <div id="measurementsList" style="max-height: 150px; overflow-y: auto; margin-top: 10px;">
+                    <!-- Lista de medições aparecerá aqui -->
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>🎨 Visualização</h3>
+                <div class="checkbox-container">
+                    <input type="checkbox" id="wireframe" class="checkbox">
+                    <label for="wireframe">Wireframe</label>
+                </div>
+                
+                <div class="checkbox-container">
+                    <input type="checkbox" id="showGrid" class="checkbox" checked>
+                    <label for="showGrid">Grade de Referência</label>
+                </div>
+                
+                <div class="checkbox-container">
+                    <input type="checkbox" id="showAxes" class="checkbox" checked>
+                    <label for="showAxes">Eixos XYZ</label>
+                </div>
+
+                <div class="checkbox-container">
+                    <input type="checkbox" id="advancedLighting" class="checkbox" checked>
+                    <label for="advancedLighting">Iluminação Avançada</label>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>📐 Modelo</h3>
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Escala</span>
+                        <span id="scaleValue">1.0</span>
+                    </div>
+                    <input type="range" id="scaleSlider" class="slider" min="0.1" max="3" step="0.1" value="1">
+                </div>
+                
+                <button class="button" id="resetView">Resetar Visualização</button>
+                <button class="button" id="centerModel">Centralizar Modelo</button>
+            </div>
+
+            <div class="control-group" id="modelInfo" style="display: none;">
+                <h3>📊 Informações do Modelo</h3>
+                <div id="modelStats" style="font-size: 11px; color: #b0bec5;">
+                    <!-- Informações serão inseridas aqui -->
+                </div>
+            </div>
+            </div> <!-- Fim collapsible-content -->
+        </div>
+
+        <div id="loading">
+            <div class="spinner"></div>
+            <div>Carregando modelo 3D...</div>
+        </div>
+
+        <div id="error">
+            <h3>❌ Erro ao carregar</h3>
+            <p id="errorMessage">Arquivo não pôde ser carregado</p>
+            <button class="button" onclick="document.getElementById('error').style.display='none'">Fechar</button>
+        </div>
+
+        <div id="info">
+            <div class="info-header">
+                <div class="info-title">ℹ️ Instruções</div>
+                <button class="info-collapse-btn" id="infoCollapseBtn">➖</button>
+            </div>
+            <div class="info-content">
+                <strong>Controles:</strong><br>
+                • Mouse: Rotacionar câmera<br>
+                • Scroll: Zoom<br>
+                • Arraste arquivos GLTF/GLB para carregar<br>
+                • <strong>📏 Modo Medição:</strong><br>
+                &nbsp;&nbsp;1. Marque checkbox "Modo Medição"<br>
+                &nbsp;&nbsp;2. Cursor vira cruz (+)<br>
+                &nbsp;&nbsp;3. Clique nos pontos do modelo 3D<br>
+                &nbsp;&nbsp;4. Ajuste tamanho dos pontos/labels nos controles<br>
+                • <strong>🎛️ Painéis:</strong> Clique ➖/➕ para minimizar<br>
+                • Otimizado para dados LIDAR do iPhone
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        class GLTFViewer {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.controls = null;
+                this.currentModel = null;
+                this.mixer = null;
+                this.clock = new THREE.Clock();
+                
+                // Luzes
+                this.directionalLight = null;
+                this.ambientLight = null;
+                
+                // Auxiliares
+                this.gridHelper = null;
+                this.axesHelper = null;
+                
+                // Performance monitoring
+                this.frameCount = 0;
+                this.lastTime = performance.now();
+                this.fps = 0;
+                
+                // Measurement system
+                this.measurementMode = false;
+                this.measurements = [];
+                this.currentMeasurement = null;
+                this.measurementPoints = [];
+                this.raycaster = new THREE.Raycaster();
+                this.mouse = new THREE.Vector2();
+                this.measurementGroup = new THREE.Group();
+                this.measurementLabels = [];
+                
+                // Measurement customization
+                this.labelSizeMultiplier = 1.0;
+                this.pointSizeMultiplier = 1.0;
+                
+                // Bind measurement click handler once
+                this.boundMeasurementClick = this.onMeasurementClick.bind(this);
+                
+                // Memory monitoring
+                this.memoryInterval = null;
+                
+                this.init();
+                this.setupEventListeners();
+                this.animate();
+            }
+
+            init() {
+                const container = document.getElementById('canvas-container');
+                
+                // Scene
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x1a1a2e);
+                this.scene.fog = new THREE.Fog(0x1a1a2e, 100, 1000);
+
+                // Camera
+                this.camera = new THREE.PerspectiveCamera(
+                    75,
+                    container.clientWidth / container.clientHeight,
+                    0.1,
+                    1000
+                );
+                this.camera.position.set(5, 5, 5);
+
+                // Renderer com configurações de alta qualidade
+                this.renderer = new THREE.WebGLRenderer({ 
+                    antialias: true,
+                    alpha: true,
+                    powerPreference: "high-performance",
+                    precision: "highp"
+                });
+                
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                
+                // Configurações avançadas de qualidade
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.shadowMap.autoUpdate = true;
+                
+                // HDR e tone mapping
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.0;
+                this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+                
+                // Melhorias visuais
+                this.renderer.physicallyCorrectLights = true;
+                this.renderer.gammaFactor = 2.2;
+                
+                container.appendChild(this.renderer.domElement);
+
+                // Controles de câmera com configurações otimizadas
+                this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.screenSpacePanning = false;
+                this.controls.minDistance = 0.1;
+                this.controls.maxDistance = 1000;
+                this.controls.maxPolarAngle = Math.PI;
+                this.controls.enablePan = true;
+                this.controls.panSpeed = 1.0;
+                this.controls.rotateSpeed = 0.5;
+                this.controls.zoomSpeed = 1.0;
+
+                // Luzes
+                this.setupLights();
+
+                // Auxiliares
+                this.setupHelpers();
+                
+                // Measurement group
+                this.scene.add(this.measurementGroup);
+                
+                // Start memory monitoring
+                this.startMemoryMonitoring();
+
+                // Resize handler
+                window.addEventListener('resize', () => this.onWindowResize());
+            }
+
+            setupLights() {
+                // Luz ambiente ajustável
+                this.ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(this.ambientLight);
+
+                // Luz direcional principal com sombras de alta qualidade
+                this.directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
+                this.updateLightPosition(45, 10); // Posição inicial
+                this.directionalLight.castShadow = true;
+                
+                // Sombras de alta qualidade
+                this.directionalLight.shadow.mapSize.width = 4096;
+                this.directionalLight.shadow.mapSize.height = 4096;
+                this.directionalLight.shadow.camera.near = 0.5;
+                this.directionalLight.shadow.camera.far = 100;
+                this.directionalLight.shadow.camera.left = -50;
+                this.directionalLight.shadow.camera.right = 50;
+                this.directionalLight.shadow.camera.top = 50;
+                this.directionalLight.shadow.camera.bottom = -50;
+                this.directionalLight.shadow.bias = -0.001;
+                this.directionalLight.shadow.normalBias = 0.02;
+                this.directionalLight.shadow.radius = 10;
+                this.scene.add(this.directionalLight);
+
+                // Sistema de 3 pontos de iluminação profissional
+                // Fill light (luz de preenchimento)
+                this.fillLight = new THREE.DirectionalLight(0x8888ff, 0.4);
+                this.fillLight.position.set(-10, 5, -10);
+                this.scene.add(this.fillLight);
+                
+                // Rim light (luz de contorno)
+                this.rimLight = new THREE.DirectionalLight(0xffaa88, 0.3);
+                this.rimLight.position.set(0, -5, 10);
+                this.scene.add(this.rimLight);
+
+                // Hemisphere light para iluminação natural
+                this.hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.3);
+                this.hemiLight.position.set(0, 50, 0);
+                this.scene.add(this.hemiLight);
+
+                // Point light para detalhes
+                this.pointLight = new THREE.PointLight(0xffffff, 0.5, 100);
+                this.pointLight.position.set(10, 10, 10);
+                this.pointLight.castShadow = true;
+                this.pointLight.shadow.mapSize.width = 1024;
+                this.pointLight.shadow.mapSize.height = 1024;
+                this.scene.add(this.pointLight);
+            }
+
+            setMaxQuality() {
+                console.log('🔥 Aplicando qualidade máxima...');
+                
+                // Renderer settings
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * 2, 3));
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.2;
+                
+                // Enhanced visual settings
+                this.renderer.physicallyCorrectLights = true;
+                this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+                
+                // Shadow quality ultra
+                this.directionalLight.shadow.mapSize.width = 4096;
+                this.directionalLight.shadow.mapSize.height = 4096;
+                this.directionalLight.shadow.radius = 15;
+                this.directionalLight.shadow.blurSamples = 25;
+                this.pointLight.shadow.mapSize.width = 2048;
+                this.pointLight.shadow.mapSize.height = 2048;
+                
+                // Enhanced lighting for max quality
+                this.fillLight.intensity = 0.6;
+                this.rimLight.intensity = 0.4;
+                this.hemiLight.intensity = 0.4;
+                
+                // Update UI
+                document.getElementById('pixelRatio').value = 0;
+                document.getElementById('pixelRatioValue').textContent = 'Auto+';
+                document.getElementById('shadowQuality').value = 4;
+                document.getElementById('shadowQualityValue').textContent = 'Ultra';
+                document.getElementById('exposure').value = 1.2;
+                document.getElementById('exposureValue').textContent = '1.2';
+                document.getElementById('antialiasing').checked = true;
+                document.getElementById('hdrRendering').checked = true;
+                document.getElementById('softShadows').checked = true;
+                
+                // Force shadow map regeneration
+                this.directionalLight.shadow.map?.dispose();
+                this.directionalLight.shadow.map = null;
+                this.pointLight.shadow.map?.dispose();
+                this.pointLight.shadow.map = null;
+                
+                console.log('✅ Qualidade máxima aplicada! Pode impactar performance em dispositivos mais lentos.');
+            }
+
+            setBalancedQuality() {
+                console.log('⚖️ Aplicando qualidade balanceada...');
+                
+                // Renderer settings
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.25, 2));
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.0;
+                
+                // Shadow quality
+                this.directionalLight.shadow.mapSize.width = 2048;
+                this.directionalLight.shadow.mapSize.height = 2048;
+                this.directionalLight.shadow.radius = 8;
+                this.pointLight.shadow.mapSize.width = 1024;
+                this.pointLight.shadow.mapSize.height = 1024;
+                
+                // Update UI
+                document.getElementById('shadowQuality').value = 3;
+                document.getElementById('shadowQualityValue').textContent = 'Alta';
+                document.getElementById('exposure').value = 1.0;
+                document.getElementById('exposureValue').textContent = '1.0';
+                document.getElementById('antialiasing').checked = true;
+                document.getElementById('hdrRendering').checked = true;
+                document.getElementById('softShadows').checked = true;
+                
+                // Force shadow map regeneration
+                this.directionalLight.shadow.map?.dispose();
+                this.directionalLight.shadow.map = null;
+                this.pointLight.shadow.map?.dispose();
+                this.pointLight.shadow.map = null;
+                
+                console.log('✅ Qualidade balanceada aplicada!');
+            }
+
+            updateLightPosition(angle, height) {
+                const radians = (angle * Math.PI) / 180;
+                const distance = 15;
+                this.directionalLight.position.set(
+                    Math.cos(radians) * distance,
+                    height,
+                    Math.sin(radians) * distance
+                );
+                this.directionalLight.lookAt(0, 0, 0);
+            }
+
+            // ===== MEMORY MANAGEMENT METHODS =====
+            
+            disposeModel(model) {
+                if (!model) return;
+                
+                console.log('🗑️ Limpando modelo anterior...');
+                
+                model.traverse(child => {
+                    if (child.isMesh) {
+                        // Dispose geometry
+                        if (child.geometry) {
+                            child.geometry.dispose();
+                        }
+                        
+                        // Dispose materials
+                        if (child.material) {
+                            if (Array.isArray(child.material)) {
+                                child.material.forEach(material => {
+                                    this.disposeMaterial(material);
+                                });
+                            } else {
+                                this.disposeMaterial(child.material);
+                            }
+                        }
+                    }
+                });
+                
+                // Clean up animations
+                if (this.mixer) {
+                    this.mixer.stopAllAction();
+                    this.mixer.uncacheRoot(model);
+                    this.mixer = null;
+                }
+            }
+            
+            disposeMaterial(material) {
+                if (!material) return;
+                
+                // Dispose textures
+                const textureProperties = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 
+                                         'aoMap', 'emissiveMap', 'bumpMap', 'displacementMap'];
+                                         
+                textureProperties.forEach(prop => {
+                    if (material[prop]) {
+                        material[prop].dispose();
+                    }
+                });
+                
+                material.dispose();
+            }
+            
+            disposeShadowMaps() {
+                if (this.directionalLight.shadow.map) {
+                    this.directionalLight.shadow.map.dispose();
+                    this.directionalLight.shadow.map = null;
+                }
+                
+                if (this.pointLight.shadow.map) {
+                    this.pointLight.shadow.map.dispose();
+                    this.pointLight.shadow.map = null;
+                }
+            }
+            
+            startMemoryMonitoring() {
+                this.memoryInterval = setInterval(() => {
+                    if (performance.memory) {
+                        const memory = Math.round(performance.memory.usedJSHeapSize / 1024 / 1024);
+                        const total = Math.round(performance.memory.totalJSHeapSize / 1024 / 1024);
+                        
+                        document.getElementById('memoryUsage').textContent = `${memory}/${total}MB`;
+                        
+                        const memoryStatus = document.getElementById('memoryStatus');
+                        if (memory > total * 0.8) {
+                            memoryStatus.textContent = '⚠️ Alta';
+                            memoryStatus.style.color = '#f44336';
+                        } else if (memory > total * 0.6) {
+                            memoryStatus.textContent = '⚡ Média';
+                            memoryStatus.style.color = '#ff9800';
+                        } else {
+                            memoryStatus.textContent = '✅ OK';
+                            memoryStatus.style.color = '#4caf50';
+                        }
+                    } else {
+                        document.getElementById('memoryUsage').textContent = 'N/A';
+                        document.getElementById('memoryStatus').textContent = 'N/S';
+                    }
+                }, 2000);
+            }
+
+            // ===== MEASUREMENT SYSTEM =====
+            
+            toggleMeasurementMode(enabled) {
+                this.measurementMode = enabled;
+                const canvas = this.renderer.domElement;
+                const container = document.getElementById('canvas-container');
+                const status = document.getElementById('measurementStatus');
+                const instructions = document.getElementById('measurementInstructions');
+                
+                console.log(`📏 Modo medição: ${enabled ? 'ATIVANDO' : 'DESATIVANDO'}`);
+                
+                if (enabled) {
+                    // Change cursor
+                    canvas.style.cursor = 'crosshair';
+                    container.style.cursor = 'crosshair';
+                    document.body.style.cursor = 'crosshair';
+                    
+                    // Update UI
+                    status.textContent = '🎯 ATIVO';
+                    status.style.color = '#4caf50';
+                    instructions.style.display = 'block';
+                    
+                    // Disable orbit controls
+                    this.controls.enabled = false;
+                    
+                    // Add click listener
+                    canvas.addEventListener('click', this.boundMeasurementClick);
+                    
+                    console.log('✅ Modo medição ATIVO');
+                    console.log('🎯 Cursor deve aparecer como cruz (+)');
+                    console.log('🖱️ Clique nos pontos do modelo 3D para medir');
+                    
+                } else {
+                    // Reset cursor
+                    canvas.style.cursor = '';
+                    container.style.cursor = '';
+                    document.body.style.cursor = '';
+                    
+                    // Update UI
+                    status.textContent = '';
+                    instructions.style.display = 'none';
+                    
+                    // Re-enable orbit controls
+                    this.controls.enabled = true;
+                    
+                    // Remove click listener
+                    canvas.removeEventListener('click', this.boundMeasurementClick);
+                    
+                    // Finish current measurement
+                    this.finishCurrentMeasurement();
+                    
+                    console.log('✅ Modo medição DESATIVADO');
+                    console.log('🖱️ Controles de câmera restaurados');
+                }
+            }
+            
+            onMeasurementClick(event) {
+                if (!this.measurementMode || !this.currentModel) {
+                    console.log('⚠️ Modo medição inativo ou modelo não carregado');
+                    return;
+                }
+                
+                // Prevent event bubbling
+                event.preventDefault();
+                event.stopPropagation();
+                
+                const rect = this.renderer.domElement.getBoundingClientRect();
+                this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+                
+                console.log(`🖱️ Clique detectado em: (${this.mouse.x.toFixed(2)}, ${this.mouse.y.toFixed(2)})`);
+                
+                this.raycaster.setFromCamera(this.mouse, this.camera);
+                const intersects = this.raycaster.intersectObject(this.currentModel, true);
+                
+                if (intersects.length > 0) {
+                    const point = intersects[0].point;
+                    console.log(`🎯 Intersecção encontrada em: (${point.x.toFixed(3)}, ${point.y.toFixed(3)}, ${point.z.toFixed(3)})`);
+                    this.addMeasurementPoint(point);
+                } else {
+                    console.log('❌ Nenhuma intersecção encontrada - clique diretamente no modelo 3D');
+                    // Visual feedback for missed clicks
+                    const status = document.getElementById('measurementStatus');
+                    const originalText = status.textContent;
+                    status.textContent = '❌ Clique no modelo!';
+                    status.style.color = '#f44336';
+                    setTimeout(() => {
+                        status.textContent = originalText;
+                        status.style.color = '#4caf50';
+                    }, 2000);
+                }
+            }
+            
+            addMeasurementPoint(point) {
+                // Calculate camera distance for adaptive sizing
+                const cameraDistance = this.camera.position.distanceTo(point);
+                const baseSize = Math.max(0.005, cameraDistance * 0.008) * this.pointSizeMultiplier;
+                
+                // Create visual point with adaptive size
+                const pointGeometry = new THREE.SphereGeometry(baseSize, 8, 8);
+                const pointMaterial = new THREE.MeshBasicMaterial({ 
+                    color: 0xff4444,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                const pointMesh = new THREE.Mesh(pointGeometry, pointMaterial);
+                pointMesh.position.copy(point);
+                pointMesh.userData = { originalSize: baseSize }; // Store original size for scaling
+                this.measurementGroup.add(pointMesh);
+                
+                if (!this.currentMeasurement) {
+                    // Start new measurement
+                    this.currentMeasurement = {
+                        id: Date.now(),
+                        points: [point.clone()],
+                        objects: [pointMesh],
+                        lines: []
+                    };
+                    console.log('📍 Primeiro ponto definido');
+                } else {
+                    // Add point to current measurement
+                    this.currentMeasurement.points.push(point.clone());
+                    this.currentMeasurement.objects.push(pointMesh);
+                    
+                    // Create line between last two points
+                    const lastPoint = this.currentMeasurement.points[this.currentMeasurement.points.length - 2];
+                    const currentPoint = point;
+                    
+                    const lineGeometry = new THREE.BufferGeometry();
+                    const positions = new Float32Array([
+                        lastPoint.x, lastPoint.y, lastPoint.z,
+                        currentPoint.x, currentPoint.y, currentPoint.z
+                    ]);
+                    lineGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                    
+                    const lineMaterial = new THREE.LineBasicMaterial({ 
+                        color: 0x64ffda, 
+                        transparent: true,
+                        opacity: 0.7,
+                        linewidth: 1
+                    });
+                    const line = new THREE.Line(lineGeometry, lineMaterial);
+                    this.measurementGroup.add(line);
+                    this.currentMeasurement.lines.push(line);
+                    this.currentMeasurement.objects.push(line);
+                    
+                    // Calculate and display distance
+                    const distance = lastPoint.distanceTo(currentPoint);
+                    this.displayMeasurementLabel(lastPoint, currentPoint, distance, cameraDistance);
+                    
+                    console.log(`📏 Distância: ${distance.toFixed(3)} unidades`);
+                }
+            }
+            
+            displayMeasurementLabel(point1, point2, distance, cameraDistance) {
+                const midPoint = new THREE.Vector3().addVectors(point1, point2).multiplyScalar(0.5);
+                
+                // Calculate adaptive scale based on camera distance and user preference
+                const baseScale = Math.max(0.1, cameraDistance * 0.03) * this.labelSizeMultiplier;
+                const maxScale = 2.0 * this.labelSizeMultiplier; // Increased max scale
+                const adaptiveScale = Math.min(baseScale, maxScale);
+                
+                // Create customizable text sprite
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                const text = `${distance.toFixed(2)}m`;
+                
+                // Larger canvas for bigger labels
+                const canvasWidth = Math.max(100, 80 * this.labelSizeMultiplier);
+                const canvasHeight = Math.max(24, 20 * this.labelSizeMultiplier);
+                canvas.width = canvasWidth;
+                canvas.height = canvasHeight;
+                
+                // Discrete background
+                context.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Border for better visibility
+                context.strokeStyle = '#64ffda';
+                context.lineWidth = Math.max(1, this.labelSizeMultiplier);
+                context.strokeRect(0, 0, canvas.width, canvas.height);
+                
+                // Scalable text
+                const fontSize = Math.max(10, 12 * this.labelSizeMultiplier);
+                context.fillStyle = '#64ffda';
+                context.font = `bold ${fontSize}px Arial`;
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(text, canvas.width/2, canvas.height/2);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.needsUpdate = true;
+                
+                const spriteMaterial = new THREE.SpriteMaterial({ 
+                    map: texture,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                const sprite = new THREE.Sprite(spriteMaterial);
+                sprite.position.copy(midPoint);
+                
+                // Apply adaptive scale with user multiplier
+                const scaleHeight = adaptiveScale * 0.25;
+                sprite.scale.set(adaptiveScale, scaleHeight, 1);
+                sprite.userData = { 
+                    originalScale: { x: adaptiveScale, y: scaleHeight },
+                    cameraDistance: cameraDistance
+                };
+                
+                this.measurementGroup.add(sprite);
+                this.currentMeasurement.objects.push(sprite);
+            }
+            
+            finishCurrentMeasurement() {
+                if (this.currentMeasurement) {
+                    // Calculate total distance
+                    let totalDistance = 0;
+                    for (let i = 1; i < this.currentMeasurement.points.length; i++) {
+                        totalDistance += this.currentMeasurement.points[i-1].distanceTo(this.currentMeasurement.points[i]);
+                    }
+                    
+                    this.currentMeasurement.totalDistance = totalDistance;
+                    this.measurements.push(this.currentMeasurement);
+                    this.updateMeasurementsList();
+                    
+                    console.log(`✅ Medição finalizada: ${totalDistance.toFixed(3)} unidades total`);
+                    this.currentMeasurement = null;
+                }
+            }
+            
+            updateMeasurementsList() {
+                const listElement = document.getElementById('measurementsList');
+                listElement.innerHTML = '';
+                
+                this.measurements.forEach((measurement, index) => {
+                    const item = document.createElement('div');
+                    item.className = 'measurement-item';
+                    item.innerHTML = `
+                        <div>Medição ${index + 1}</div>
+                        <div class="measurement-distance">${measurement.totalDistance.toFixed(3)}m</div>
+                        <div>Pontos: ${measurement.points.length}</div>
+                        <div class="measurement-controls">
+                            <button class="button" onclick="window.viewer.toggleMeasurementVisibility(${measurement.id})">👁️</button>
+                            <button class="button" onclick="window.viewer.deleteMeasurement(${measurement.id})">🗑️</button>
+                        </div>
+                    `;
+                    listElement.appendChild(item);
+                });
+            }
+            
+            clearAllMeasurements() {
+                // Dispose geometries and materials
+                this.measurements.forEach(measurement => {
+                    measurement.objects.forEach(obj => {
+                        if (obj.geometry) obj.geometry.dispose();
+                        if (obj.material) {
+                            if (Array.isArray(obj.material)) {
+                                obj.material.forEach(mat => mat.dispose());
+                            } else {
+                                obj.material.dispose();
+                            }
+                        }
+                    });
+                });
+                
+                // Clear scene
+                this.measurementGroup.clear();
+                this.measurements = [];
+                this.currentMeasurement = null;
+                this.updateMeasurementsList();
+                
+                console.log('🗑️ Todas as medições foram removidas');
+            }
+            
+            deleteMeasurement(id) {
+                const measurementIndex = this.measurements.findIndex(m => m.id === id);
+                if (measurementIndex !== -1) {
+                    const measurement = this.measurements[measurementIndex];
+                    
+                    // Remove objects from scene and dispose
+                    measurement.objects.forEach(obj => {
+                        this.measurementGroup.remove(obj);
+                        if (obj.geometry) obj.geometry.dispose();
+                        if (obj.material) {
+                            if (Array.isArray(obj.material)) {
+                                obj.material.forEach(mat => mat.dispose());
+                            } else {
+                                obj.material.dispose();
+                            }
+                        }
+                    });
+                    
+                    this.measurements.splice(measurementIndex, 1);
+                    this.updateMeasurementsList();
+                    console.log(`🗑️ Medição ${measurementIndex + 1} removida`);
+                }
+            }
+            
+            toggleMeasurementVisibility(id) {
+                const measurement = this.measurements.find(m => m.id === id);
+                if (measurement) {
+                    measurement.objects.forEach(obj => {
+                        obj.visible = !obj.visible;
+                    });
+                }
+            }
+            
+            exportMeasurements() {
+                if (this.measurements.length === 0) {
+                    alert('Nenhuma medição para exportar');
+                    return;
+                }
+                
+                const data = {
+                    timestamp: new Date().toISOString(),
+                    modelName: 'modelo_lidar',
+                    measurements: this.measurements.map((m, index) => ({
+                        id: index + 1,
+                        totalDistance: m.totalDistance,
+                        pointCount: m.points.length,
+                        points: m.points.map(p => ({ x: p.x, y: p.y, z: p.z }))
+                    }))
+                };
+                
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `medicoes_lidar_${Date.now()}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                console.log('📋 Medições exportadas');
+            }
+
+            // ===== MEASUREMENT UPDATES =====
+            
+            updateMeasurementScales() {
+                // Update measurement point and label scales based on camera distance and user preferences
+                this.measurements.forEach(measurement => {
+                    measurement.objects.forEach(obj => {
+                        if (obj.isMesh && obj.geometry && obj.geometry.type === 'SphereGeometry') {
+                            // Update point size
+                            const distance = this.camera.position.distanceTo(obj.position);
+                            const baseSize = Math.max(0.005, distance * 0.008) * this.pointSizeMultiplier;
+                            const originalSize = obj.userData.originalSize || 0.02;
+                            obj.scale.setScalar(baseSize / originalSize);
+                        } else if (obj.isSprite) {
+                            // Update label size
+                            const distance = this.camera.position.distanceTo(obj.position);
+                            const baseScale = Math.max(0.1, distance * 0.03) * this.labelSizeMultiplier;
+                            const maxScale = 2.0 * this.labelSizeMultiplier;
+                            const adaptiveScale = Math.min(baseScale, maxScale);
+                            const scaleHeight = adaptiveScale * 0.25;
+                            obj.scale.set(adaptiveScale, scaleHeight, 1);
+                        }
+                    });
+                });
+                
+                // Update current measurement if active
+                if (this.currentMeasurement) {
+                    this.currentMeasurement.objects.forEach(obj => {
+                        if (obj.isMesh && obj.geometry && obj.geometry.type === 'SphereGeometry') {
+                            const distance = this.camera.position.distanceTo(obj.position);
+                            const baseSize = Math.max(0.005, distance * 0.008) * this.pointSizeMultiplier;
+                            const originalSize = obj.userData.originalSize || 0.02;
+                            obj.scale.setScalar(baseSize / originalSize);
+                        } else if (obj.isSprite) {
+                            const distance = this.camera.position.distanceTo(obj.position);
+                            const baseScale = Math.max(0.1, distance * 0.03) * this.labelSizeMultiplier;
+                            const maxScale = 2.0 * this.labelSizeMultiplier;
+                            const adaptiveScale = Math.min(baseScale, maxScale);
+                            const scaleHeight = adaptiveScale * 0.25;
+                            obj.scale.set(adaptiveScale, scaleHeight, 1);
+                        }
+                    });
+                }
+            }
+
+            setupHelpers() {
+                // Grade
+                this.gridHelper = new THREE.GridHelper(20, 20, 0x64ffda, 0x444444);
+                this.gridHelper.material.transparent = true;
+                this.gridHelper.material.opacity = 0.5;
+                this.scene.add(this.gridHelper);
+
+                // Eixos
+                this.axesHelper = new THREE.AxesHelper(2);
+                this.scene.add(this.axesHelper);
+            }
+
+            setupEventListeners() {
+                // File input
+                document.getElementById('fileInput').addEventListener('change', (event) => {
+                    const file = event.target.files[0];
+                    if (file) this.loadModel(file);
+                });
+
+                // Drag & Drop
+                const container = document.getElementById('container');
+                const dragOverlay = document.getElementById('dragOverlay');
+
+                container.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    dragOverlay.style.display = 'flex';
+                });
+
+                container.addEventListener('dragleave', (e) => {
+                    if (!container.contains(e.relatedTarget)) {
+                        dragOverlay.style.display = 'none';
+                    }
+                });
+
+                container.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    dragOverlay.style.display = 'none';
+                    
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        this.loadModel(files[0]);
+                    }
+                });
+
+                // Controles de iluminação avançados
+                document.getElementById('lightIntensity').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    this.directionalLight.intensity = value;
+                    document.getElementById('lightIntensityValue').textContent = value.toFixed(1);
+                });
+
+                document.getElementById('ambientIntensity').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    this.ambientLight.intensity = value;
+                    this.hemiLight.intensity = value * 0.75;
+                    document.getElementById('ambientIntensityValue').textContent = value.toFixed(1);
+                });
+
+                document.getElementById('exposure').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    this.renderer.toneMappingExposure = value;
+                    document.getElementById('exposureValue').textContent = value.toFixed(1);
+                });
+
+                document.getElementById('lightAngle').addEventListener('input', (e) => {
+                    const angle = parseInt(e.target.value);
+                    const height = parseInt(document.getElementById('lightHeight').value);
+                    this.updateLightPosition(angle, height);
+                    document.getElementById('lightAngleValue').textContent = angle + '°';
+                });
+
+                document.getElementById('lightHeight').addEventListener('input', (e) => {
+                    const height = parseInt(e.target.value);
+                    const angle = parseInt(document.getElementById('lightAngle').value);
+                    this.updateLightPosition(angle, height);
+                    document.getElementById('lightHeightValue').textContent = height.toString();
+                });
+
+                document.getElementById('softShadows').addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                        this.directionalLight.shadow.radius = 10;
+                    } else {
+                        this.renderer.shadowMap.type = THREE.BasicShadowMap;
+                        this.directionalLight.shadow.radius = 1;
+                    }
+                });
+
+                // Controles de qualidade
+                document.getElementById('pixelRatio').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    const ratio = value === 0 ? window.devicePixelRatio : value;
+                    this.renderer.setPixelRatio(ratio);
+                    document.getElementById('pixelRatioValue').textContent = 
+                        value === 0 ? 'Auto' : value.toFixed(2) + 'x';
+                });
+
+                document.getElementById('shadowQuality').addEventListener('input', (e) => {
+                    const quality = parseInt(e.target.value);
+                    const sizes = [512, 1024, 2048, 4096];
+                    const labels = ['Baixa', 'Média', 'Alta', 'Ultra'];
+                    
+                    // Dispose old shadow maps BEFORE resizing
+                    this.disposeShadowMaps();
+                    
+                    const size = sizes[quality - 1];
+                    this.directionalLight.shadow.mapSize.width = size;
+                    this.directionalLight.shadow.mapSize.height = size;
+                    this.pointLight.shadow.mapSize.width = size / 2;
+                    this.pointLight.shadow.mapSize.height = size / 2;
+                    
+                    document.getElementById('shadowQualityValue').textContent = labels[quality - 1];
+                    console.log(`🌟 Qualidade das sombras: ${labels[quality - 1]} (${size}px)`);
+                });
+
+                document.getElementById('antialiasing').addEventListener('change', (e) => {
+                    // Note: This would require renderer recreation for full effect
+                    // For now, we'll just toggle FXAA-like effects
+                    if (e.target.checked) {
+                        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.5, 3));
+                    } else {
+                        this.renderer.setPixelRatio(window.devicePixelRatio);
+                    }
+                });
+
+                document.getElementById('hdrRendering').addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+                    } else {
+                        this.renderer.toneMapping = THREE.NoToneMapping;
+                        this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+                    }
+                });
+
+                // Botões de preset de qualidade
+                document.getElementById('maxQuality').addEventListener('click', () => {
+                    this.setMaxQuality();
+                });
+
+                document.getElementById('balancedQuality').addEventListener('click', () => {
+                    this.setBalancedQuality();
+                });
+
+                // Measurement controls
+                document.getElementById('measurementMode').addEventListener('change', (e) => {
+                    const enabled = e.target.checked;
+                    this.toggleMeasurementMode(enabled);
+                    
+                    // Debug cursor state
+                    setTimeout(() => {
+                        const canvas = this.renderer.domElement;
+                        const computedStyle = window.getComputedStyle(canvas);
+                        console.log(`🖱️ Cursor atual: "${computedStyle.cursor}"`);
+                        
+                        if (enabled && computedStyle.cursor !== 'crosshair') {
+                            console.log('⚠️ PROBLEMA: Cursor não mudou para crosshair!');
+                            console.log('🔧 Forçando cursor...');
+                            canvas.style.cursor = 'crosshair !important';
+                        }
+                    }, 100);
+                });
+
+                document.getElementById('clearMeasurements').addEventListener('click', () => {
+                    this.clearAllMeasurements();
+                });
+
+                document.getElementById('exportMeasurements').addEventListener('click', () => {
+                    this.exportMeasurements();
+                });
+
+                document.getElementById('testCursor').addEventListener('click', () => {
+                    const canvas = this.renderer.domElement;
+                    const container = document.getElementById('canvas-container');
+                    
+                    console.log('🔧 TESTE DE CURSOR:');
+                    console.log('Canvas cursor:', window.getComputedStyle(canvas).cursor);
+                    console.log('Container cursor:', window.getComputedStyle(container).cursor);
+                    console.log('Body cursor:', window.getComputedStyle(document.body).cursor);
+                    
+                    // Force crosshair cursor
+                    canvas.style.setProperty('cursor', 'crosshair', 'important');
+                    container.style.setProperty('cursor', 'crosshair', 'important');
+                    document.body.style.setProperty('cursor', 'crosshair', 'important');
+                    
+                    setTimeout(() => {
+                        console.log('Após forçar:');
+                        console.log('Canvas cursor:', window.getComputedStyle(canvas).cursor);
+                    }, 100);
+                    
+                    alert('Cursor deve estar como cruz (+) agora. Se não estiver, pode ser um problema do navegador.');
+                });
+
+                // Measurement size controls
+                document.getElementById('labelSize').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    this.labelSizeMultiplier = value;
+                    document.getElementById('labelSizeValue').textContent = value.toFixed(1) + 'x';
+                    this.updateMeasurementScales();
+                    console.log(`📝 Tamanho dos labels: ${value.toFixed(1)}x`);
+                    
+                    // Visual feedback
+                    const valueElement = document.getElementById('labelSizeValue');
+                    valueElement.style.color = '#4caf50';
+                    setTimeout(() => {
+                        valueElement.style.color = '#b0bec5';
+                    }, 500);
+                });
+
+                document.getElementById('pointSize').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    this.pointSizeMultiplier = value;
+                    document.getElementById('pointSizeValue').textContent = value.toFixed(1) + 'x';
+                    this.updateMeasurementScales();
+                    console.log(`📍 Tamanho dos pontos: ${value.toFixed(1)}x`);
+                    
+                    // Visual feedback
+                    const valueElement = document.getElementById('pointSizeValue');
+                    valueElement.style.color = '#4caf50';
+                    setTimeout(() => {
+                        valueElement.style.color = '#b0bec5';
+                    }, 500);
+                });
+
+                // Info panel collapse
+                document.getElementById('infoCollapseBtn').addEventListener('click', () => {
+                    const info = document.getElementById('info');
+                    const btn = document.getElementById('infoCollapseBtn');
+                    
+                    if (info.classList.contains('collapsed')) {
+                        info.classList.remove('collapsed');
+                        btn.textContent = '➖';
+                    } else {
+                        info.classList.add('collapsed');
+                        btn.textContent = '➕';
+                    }
+                });
+
+                // Advanced lighting control
+                document.getElementById('advancedLighting').addEventListener('change', (e) => {
+                    const enabled = e.target.checked;
+                    this.fillLight.visible = enabled;
+                    this.rimLight.visible = enabled;
+                    this.hemiLight.visible = enabled;
+                    this.pointLight.visible = enabled;
+                    console.log(`💡 Iluminação avançada: ${enabled ? 'ativada' : 'desativada'}`);
+                });
+
+                // Collapse/expand controls
+                document.getElementById('collapseBtn').addEventListener('click', () => {
+                    const controls = document.getElementById('controls');
+                    const btn = document.getElementById('collapseBtn');
+                    
+                    if (controls.classList.contains('collapsed')) {
+                        controls.classList.remove('collapsed');
+                        btn.textContent = '➖ Minimizar';
+                    } else {
+                        controls.classList.add('collapsed');
+                        btn.textContent = '➕ Expandir';
+                    }
+                });
+
+                // Controles de visualização originais
+                document.getElementById('wireframe').addEventListener('change', (e) => {
+                    this.toggleWireframe(e.target.checked);
+                });
+
+                document.getElementById('showGrid').addEventListener('change', (e) => {
+                    this.gridHelper.visible = e.target.checked;
+                });
+
+                document.getElementById('showAxes').addEventListener('change', (e) => {
+                    this.axesHelper.visible = e.target.checked;
+                });
+
+                document.getElementById('scaleSlider').addEventListener('input', (e) => {
+                    const value = parseFloat(e.target.value);
+                    if (this.currentModel) {
+                        this.currentModel.scale.setScalar(value);
+                    }
+                    document.getElementById('scaleValue').textContent = value.toFixed(1);
+                });
+
+                document.getElementById('resetView').addEventListener('click', () => {
+                    this.resetView();
+                });
+
+                document.getElementById('centerModel').addEventListener('click', () => {
+                    this.centerModel();
+                });
+            }
+
+            showError(message) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('errorMessage').textContent = message;
+                document.getElementById('error').style.display = 'block';
+                console.error('GLTFViewer Error:', message);
+            }
+
+            loadModel(file) {
+                const loading = document.getElementById('loading');
+                const error = document.getElementById('error');
+                loading.style.display = 'block';
+                error.style.display = 'none';
+
+                console.log('Carregando arquivo:', file.name, 'Tamanho:', file.size, 'bytes');
+
+                // Remove modelo anterior com limpeza de memória
+                if (this.currentModel) {
+                    this.disposeModel(this.currentModel);
+                    this.scene.remove(this.currentModel);
+                    this.currentModel = null;
+                    
+                    // Force garbage collection hint
+                    if (window.gc) window.gc();
+                }
+
+                // Esconder informações do modelo anterior
+                document.getElementById('modelInfo').style.display = 'none';
+                
+                // Clear measurements when loading new model
+                this.clearAllMeasurements();
+
+                const loader = new GLTFLoader();
+                const reader = new FileReader();
+
+                reader.onload = (event) => {
+                    const arrayBuffer = event.target.result;
+                    console.log('Arquivo lido, tamanho do buffer:', arrayBuffer.byteLength);
+                    
+                    loader.parse(arrayBuffer, '', (gltf) => {
+                        console.log('GLTF carregado com sucesso:', gltf);
+                        
+                        this.currentModel = gltf.scene;
+                        
+                        // Log dos materiais encontrados
+                        this.logModelInfo(this.currentModel);
+                        
+                        // Configurar materiais (preservando originais)
+                        this.setupLidarMaterials(this.currentModel);
+                        
+                        this.scene.add(this.currentModel);
+                        
+                        // Centralizar modelo
+                        this.centerModel();
+                        
+                        // Configurar animações se existirem
+                        if (gltf.animations && gltf.animations.length > 0) {
+                            this.mixer = new THREE.AnimationMixer(this.currentModel);
+                            gltf.animations.forEach((clip) => {
+                                this.mixer.clipAction(clip).play();
+                            });
+                            console.log('Animações encontradas:', gltf.animations.length);
+                        }
+                        
+                        loading.style.display = 'none';
+                        console.log('Modelo carregado e renderizado com sucesso');
+                        
+                    }, (error) => {
+                        console.error('Erro ao fazer parse do GLTF:', error);
+                        this.showError(`Erro ao processar arquivo: ${error.message || 'Arquivo corrompido ou inválido'}`);
+                    });
+                };
+
+                reader.onerror = (error) => {
+                    console.error('Erro ao ler arquivo:', error);
+                    this.showError('Erro ao ler o arquivo selecionado');
+                };
+
+                // Verificar se é um arquivo válido
+                const validExtensions = ['.gltf', '.glb'];
+                const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
+                
+                if (!validExtensions.includes(fileExtension)) {
+                    this.showError(`Formato de arquivo não suportado: ${fileExtension}. Use apenas .gltf ou .glb`);
+                    return;
+                }
+
+                if (file.size === 0) {
+                    this.showError('Arquivo está vazio');
+                    return;
+                }
+
+                if (file.size > 100 * 1024 * 1024) { // 100MB
+                    this.showError('Arquivo muito grande (máximo 100MB)');
+                    return;
+                }
+
+                reader.readAsArrayBuffer(file);
+            }
+
+            logModelInfo(model) {
+                let meshCount = 0;
+                let materialCount = 0;
+                let textureCount = 0;
+                let vertexCount = 0;
+                let hasTextures = false;
+                
+                model.traverse((child) => {
+                    if (child.isMesh) {
+                        meshCount++;
+                        const verts = child.geometry.attributes.position?.count || 0;
+                        vertexCount += verts;
+                        
+                        console.log(`Mesh: ${child.name || 'unnamed'}`, {
+                            vertices: verts,
+                            hasNormals: !!child.geometry.attributes.normal,
+                            hasUV: !!child.geometry.attributes.uv,
+                            material: child.material?.type || 'none'
+                        });
+                        
+                        if (child.material) {
+                            if (Array.isArray(child.material)) {
+                                materialCount += child.material.length;
+                                child.material.forEach((mat, i) => {
+                                    console.log(`  Material ${i}:`, {
+                                        type: mat.type,
+                                        hasMap: !!mat.map,
+                                        hasNormalMap: !!mat.normalMap,
+                                        hasRoughnessMap: !!mat.roughnessMap,
+                                        color: mat.color?.getHex(),
+                                        transparent: mat.transparent
+                                    });
+                                    if (mat.map || mat.normalMap || mat.roughnessMap) {
+                                        textureCount++;
+                                        hasTextures = true;
+                                    }
+                                });
+                            } else {
+                                materialCount++;
+                                console.log(`  Material:`, {
+                                    type: child.material.type,
+                                    hasMap: !!child.material.map,
+                                    hasNormalMap: !!child.material.normalMap,
+                                    hasRoughnessMap: !!child.material.roughnessMap,
+                                    color: child.material.color?.getHex(),
+                                    transparent: child.material.transparent
+                                });
+                                if (child.material.map || child.material.normalMap || child.material.roughnessMap) {
+                                    textureCount++;
+                                    hasTextures = true;
+                                }
+                            }
+                        }
+                    }
+                });
+                
+                console.log(`📊 Modelo carregado: ${meshCount} meshes, ${materialCount} materiais, ${textureCount} texturas`);
+                
+                // Exibir informações na interface
+                const modelInfo = document.getElementById('modelInfo');
+                const modelStats = document.getElementById('modelStats');
+                modelInfo.style.display = 'block';
+                modelStats.innerHTML = `
+                    • ${meshCount} objetos 3D<br>
+                    • ${vertexCount.toLocaleString()} vértices<br>
+                    • ${materialCount} materiais<br>
+                    • ${textureCount} texturas<br>
+                    • ${hasTextures ? '✅ Com texturas' : '⚪ Sem texturas'}
+                `;
+            }
+
+            setupLidarMaterials(model) {
+                model.traverse((child) => {
+                    if (child.isMesh) {
+                        console.log('Processando mesh:', child.name, 'Vértices:', child.geometry.attributes.position?.count || 0);
+                        
+                        // Preservar materiais originais e apenas otimizar
+                        if (child.material) {
+                            const pointCount = child.geometry.attributes.position?.count || 0;
+                            console.log('Point count:', pointCount, 'Material:', child.material.type);
+                            
+                            // Verificar se realmente é um point cloud sem texturas
+                            const hasTextures = child.material.map || child.material.normalMap || child.material.roughnessMap || child.material.metalnessMap;
+                            const isLikelyPointCloud = pointCount > 5000 && !hasTextures;
+                            
+                            if (isLikelyPointCloud) {
+                                console.log('Detectado point cloud LIDAR, aplicando material otimizado');
+                                // Apenas para point clouds sem texturas
+                                if (child.material.isMaterial && !hasTextures) {
+                                    child.material.color = new THREE.Color(0x64ffda);
+                                    child.material.transparent = true;
+                                    child.material.opacity = 0.8;
+                                }
+                            } else {
+                                console.log('Preservando material original com texturas/cores');
+                                // Preservar materiais originais, apenas melhorar renderização
+                                if (Array.isArray(child.material)) {
+                                    child.material.forEach(mat => {
+                                        mat.needsUpdate = true;
+                                        // Melhorar qualidade visual sem alterar cores
+                                        if (mat.roughness === undefined) mat.roughness = 0.7;
+                                        if (mat.metalness === undefined) mat.metalness = 0.1;
+                                    });
+                                } else {
+                                    child.material.needsUpdate = true;
+                                    // Melhorar qualidade visual sem alterar cores
+                                    if (child.material.roughness === undefined) child.material.roughness = 0.7;
+                                    if (child.material.metalness === undefined) child.material.metalness = 0.1;
+                                }
+                            }
+                        }
+                        
+                        child.castShadow = true;
+                        child.receiveShadow = true;
+                    }
+                    
+                    // Tratar point clouds como Points ao invés de Mesh
+                    if (child.isPoints) {
+                        console.log('Point cloud detectado:', child.name);
+                        if (child.material) {
+                            child.material.size = 0.05;
+                            child.material.sizeAttenuation = true;
+                            child.material.color = new THREE.Color(0x64ffda);
+                        }
+                    }
+                });
+            }
+
+            toggleWireframe(enabled) {
+                if (!this.currentModel) return;
+                
+                this.currentModel.traverse((child) => {
+                    if (child.isMesh && child.material) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(mat => {
+                                mat.wireframe = enabled;
+                            });
+                        } else {
+                            child.material.wireframe = enabled;
+                        }
+                    }
+                });
+            }
+
+            centerModel() {
+                if (!this.currentModel) return;
+
+                const box = new THREE.Box3().setFromObject(this.currentModel);
+                const center = box.getCenter(new THREE.Vector3());
+                const size = box.getSize(new THREE.Vector3());
+
+                console.log('Bounding box:', box, 'Center:', center, 'Size:', size);
+
+                // Centralizar modelo
+                this.currentModel.position.sub(center);
+
+                // Ajustar câmera
+                const maxDim = Math.max(size.x, size.y, size.z);
+                const distance = maxDim * 2;
+                this.controls.target.set(0, 0, 0);
+                this.camera.position.set(distance, distance, distance);
+                this.camera.lookAt(0, 0, 0);
+                this.controls.update();
+            }
+
+            resetView() {
+                this.camera.position.set(5, 5, 5);
+                this.controls.target.set(0, 0, 0);
+                this.controls.update();
+                
+                // Reset iluminação
+                document.getElementById('lightIntensity').value = 1.2;
+                document.getElementById('ambientIntensity').value = 0.4;
+                document.getElementById('exposure').value = 1.0;
+                document.getElementById('lightAngle').value = 45;
+                document.getElementById('lightHeight').value = 10;
+                document.getElementById('scaleSlider').value = 1;
+                document.getElementById('wireframe').checked = false;
+                
+                this.directionalLight.intensity = 1.2;
+                this.ambientLight.intensity = 0.4;
+                this.renderer.toneMappingExposure = 1.0;
+                this.updateLightPosition(45, 10);
+                
+                if (this.currentModel) {
+                    this.currentModel.scale.setScalar(1);
+                    this.toggleWireframe(false);
+                }
+                
+                // Update displays
+                document.getElementById('lightIntensityValue').textContent = '1.2';
+                document.getElementById('ambientIntensityValue').textContent = '0.4';
+                document.getElementById('exposureValue').textContent = '1.0';
+                document.getElementById('lightAngleValue').textContent = '45°';
+                document.getElementById('lightHeightValue').textContent = '10';
+                document.getElementById('scaleValue').textContent = '1.0';
+                
+                console.log('🔄 Visualização resetada');
+            }
+
+            onWindowResize() {
+                const container = document.getElementById('canvas-container');
+                this.camera.aspect = container.clientWidth / container.clientHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+
+                const currentTime = performance.now();
+                const delta = this.clock.getDelta();
+                
+                // Calculate FPS
+                this.frameCount++;
+                if (currentTime - this.lastTime >= 1000) {
+                    this.fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastTime));
+                    document.getElementById('fpsCounter').textContent = `FPS: ${this.fps}`;
+                    
+                    // Update quality info based on FPS
+                    const qualityElement = document.getElementById('qualityInfo');
+                    if (this.fps >= 55) {
+                        qualityElement.textContent = '⚡ Excelente';
+                        qualityElement.style.color = '#4caf50';
+                    } else if (this.fps >= 30) {
+                        qualityElement.textContent = '✅ Boa';
+                        qualityElement.style.color = '#ff9800';
+                    } else {
+                        qualityElement.textContent = '⚠️ Baixa';
+                        qualityElement.style.color = '#f44336';
+                    }
+                    
+                    this.frameCount = 0;
+                    this.lastTime = currentTime;
+                }
+                
+                if (this.mixer) {
+                    this.mixer.update(delta);
+                }
+
+                // Update measurement scales every few frames for performance
+                if (this.frameCount % 30 === 0) {
+                    this.updateMeasurementScales();
+                }
+
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+
+            // ===== CLEANUP & DESTROY =====
+            
+            destroy() {
+                console.log('🧹 Limpando recursos do visualizador...');
+                
+                // Stop memory monitoring
+                if (this.memoryInterval) {
+                    clearInterval(this.memoryInterval);
+                }
+                
+                // Dispose current model
+                if (this.currentModel) {
+                    this.disposeModel(this.currentModel);
+                }
+                
+                // Clear measurements
+                this.clearAllMeasurements();
+                
+                // Dispose helpers
+                if (this.gridHelper) {
+                    this.gridHelper.geometry.dispose();
+                    this.gridHelper.material.dispose();
+                }
+                
+                if (this.axesHelper) {
+                    this.axesHelper.geometry.dispose();
+                    this.axesHelper.material.dispose();
+                }
+                
+                // Dispose shadow maps
+                this.disposeShadowMaps();
+                
+                // Dispose renderer
+                this.renderer.dispose();
+                
+                // Remove event listeners
+                window.removeEventListener('resize', this.onWindowResize);
+                
+                console.log('✅ Recursos limpos com sucesso');
+            }
+        }
+
+        // Inicializar o visualizador quando a página carregar
+        window.addEventListener('DOMContentLoaded', () => {
+                            console.log('🚀 Iniciando GLTFViewer avançado com sistema de medição adaptativo...');
+            try {
+                // Make viewer globally accessible for measurement controls
+                window.viewer = new GLTFViewer();
+                const viewer = window.viewer;
+                
+                // Aplicar qualidade balanceada por padrão após 1 segundo
+                setTimeout(() => {
+                    viewer.setBalancedQuality();
+                    console.log('🎯 Configuração inicial: Qualidade balanceada aplicada');
+                }, 1000);
+                
+                console.log('✅ GLTFViewer inicializado com sucesso');
+                
+                // Log das capacidades do dispositivo
+                console.log('💻 Capacidades do dispositivo:', {
+                    devicePixelRatio: window.devicePixelRatio,
+                    webglVersion: viewer.renderer.capabilities.isWebGL2 ? '2.0' : '1.0',
+                    maxTextureSize: viewer.renderer.capabilities.maxTextureSize,
+                    maxAnisotropy: viewer.renderer.capabilities.getMaxAnisotropy(),
+                    memorySupport: !!performance.memory
+                });
+                
+                // Cleanup on page unload
+                window.addEventListener('beforeunload', () => {
+                    viewer.destroy();
+                });
+                
+                console.log('📏 Sistema de medição adaptativo e customizável implementado!');
+                console.log('🎛️ Painéis minimizáveis implementados (controles + instruções)');
+                console.log('📐 Controles de tamanho para pontos e labels de medição');
+                console.log('ℹ️ Painel de instruções agora pode ser minimizado');
+                
+            } catch (error) {
+                console.error('❌ Erro ao inicializar GLTFViewer:', error);
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('errorMessage').textContent = 'Erro ao inicializar visualizador: ' + error.message;
+            }
+        });
+    </script>
+</body>
+</html>
