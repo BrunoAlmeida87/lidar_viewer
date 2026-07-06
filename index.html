@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Browser-based GLTF/GLB viewer tailored for iPhone LiDAR scans: adaptive lighting, quality presets, and a point-to-point measurement tool. No install, no upload, runs entirely client-side.">
     <title>Visualizador GLTF/GLB - LIDAR iPhone</title>
     <script type="importmap">
         {
@@ -642,7 +643,10 @@
                 
                 // Bind measurement click handler once
                 this.boundMeasurementClick = this.onMeasurementClick.bind(this);
-                
+
+                // Bind resize handler once so it can be removed later in destroy()
+                this.boundWindowResize = this.onWindowResize.bind(this);
+
                 // Memory monitoring
                 this.memoryInterval = null;
                 
@@ -691,8 +695,7 @@
                 
                 // Melhorias visuais
                 this.renderer.physicallyCorrectLights = true;
-                this.renderer.gammaFactor = 2.2;
-                
+
                 container.appendChild(this.renderer.domElement);
 
                 // Controles de câmera com configurações otimizadas
@@ -721,7 +724,7 @@
                 this.startMemoryMonitoring();
 
                 // Resize handler
-                window.addEventListener('resize', () => this.onWindowResize());
+                window.addEventListener('resize', this.boundWindowResize);
             }
 
             setupLights() {
@@ -2008,15 +2011,33 @@
                 this.renderer.dispose();
                 
                 // Remove event listeners
-                window.removeEventListener('resize', this.onWindowResize);
+                window.removeEventListener('resize', this.boundWindowResize);
                 
                 console.log('✅ Recursos limpos com sucesso');
+            }
+        }
+
+        // Verifica se o navegador/dispositivo suporta WebGL antes de inicializar
+        function isWebGLAvailable() {
+            try {
+                const canvas = document.createElement('canvas');
+                return !!(window.WebGLRenderingContext &&
+                    (canvas.getContext('webgl2') || canvas.getContext('webgl')));
+            } catch (e) {
+                return false;
             }
         }
 
         // Inicializar o visualizador quando a página carregar
         window.addEventListener('DOMContentLoaded', () => {
                             console.log('🚀 Iniciando GLTFViewer avançado com sistema de medição adaptativo...');
+            if (!isWebGLAvailable()) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('errorMessage').textContent =
+                    'Seu navegador ou dispositivo não suporta WebGL, necessário para exibir modelos 3D. Tente um navegador atualizado (Chrome, Firefox, Safari, Edge) em um dispositivo com aceleração gráfica.';
+                return;
+            }
             try {
                 // Make viewer globally accessible for measurement controls
                 window.viewer = new GLTFViewer();
