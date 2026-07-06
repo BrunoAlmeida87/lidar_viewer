@@ -8,8 +8,8 @@
     <script type="importmap">
         {
             "imports": {
-                "three": "https://unpkg.com/three@0.158.0/build/three.module.js",
-                "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/"
+                "three": "./vendor/three/three.module.js",
+                "three/addons/": "./vendor/three/addons/"
             }
         }
     </script>
@@ -408,7 +408,7 @@
                         <span>Luz Principal</span>
                         <span id="lightIntensityValue">1.2</span>
                     </div>
-                    <input type="range" id="lightIntensity" class="slider" min="0" max="5" step="0.1" value="1.2">
+                    <input type="range" id="lightIntensity" class="slider" min="0" max="5" step="0.1" value="1.2" aria-label="Intensidade da luz principal">
                 </div>
                 
                 <div class="slider-container">
@@ -416,7 +416,7 @@
                         <span>Luz Ambiente</span>
                         <span id="ambientIntensityValue">0.4</span>
                     </div>
-                    <input type="range" id="ambientIntensity" class="slider" min="0" max="2" step="0.1" value="0.4">
+                    <input type="range" id="ambientIntensity" class="slider" min="0" max="2" step="0.1" value="0.4" aria-label="Intensidade da luz ambiente">
                 </div>
 
                 <div class="slider-container">
@@ -424,7 +424,7 @@
                         <span>Exposição HDR</span>
                         <span id="exposureValue">1.0</span>
                     </div>
-                    <input type="range" id="exposure" class="slider" min="0.1" max="3" step="0.1" value="1.0">
+                    <input type="range" id="exposure" class="slider" min="0.1" max="3" step="0.1" value="1.0" aria-label="Exposição HDR">
                 </div>
 
                 <div class="slider-container">
@@ -432,7 +432,7 @@
                         <span>Ângulo da Luz</span>
                         <span id="lightAngleValue">45°</span>
                     </div>
-                    <input type="range" id="lightAngle" class="slider" min="0" max="360" step="15" value="45">
+                    <input type="range" id="lightAngle" class="slider" min="0" max="360" step="15" value="45" aria-label="Ângulo da luz principal">
                 </div>
 
                 <div class="slider-container">
@@ -440,7 +440,7 @@
                         <span>Altura da Luz</span>
                         <span id="lightHeightValue">10</span>
                     </div>
-                    <input type="range" id="lightHeight" class="slider" min="2" max="20" step="1" value="10">
+                    <input type="range" id="lightHeight" class="slider" min="2" max="20" step="1" value="10" aria-label="Altura da luz principal">
                 </div>
 
                 <div class="checkbox-container">
@@ -456,7 +456,7 @@
                         <span>Resolução</span>
                         <span id="pixelRatioValue">Auto</span>
                     </div>
-                    <input type="range" id="pixelRatio" class="slider" min="0.5" max="3" step="0.25" value="0">
+                    <input type="range" id="pixelRatio" class="slider" min="0.5" max="3" step="0.25" value="0" aria-label="Resolução de renderização">
                 </div>
 
                 <div class="slider-container">
@@ -464,7 +464,7 @@
                         <span>Qualidade das Sombras</span>
                         <span id="shadowQualityValue">Alta</span>
                     </div>
-                    <input type="range" id="shadowQuality" class="slider" min="1" max="4" step="1" value="3">
+                    <input type="range" id="shadowQuality" class="slider" min="1" max="4" step="1" value="3" aria-label="Qualidade das sombras">
                 </div>
 
                 <div class="checkbox-container">
@@ -501,7 +501,7 @@
                         <span>Tamanho dos Labels</span>
                         <span id="labelSizeValue">1.0x</span>
                     </div>
-                    <input type="range" id="labelSize" class="slider" min="0.5" max="3" step="0.1" value="1.0">
+                    <input type="range" id="labelSize" class="slider" min="0.5" max="3" step="0.1" value="1.0" aria-label="Tamanho dos labels de medição">
                 </div>
 
                 <div class="slider-container">
@@ -509,9 +509,10 @@
                         <span>Tamanho dos Pontos</span>
                         <span id="pointSizeValue">1.0x</span>
                     </div>
-                    <input type="range" id="pointSize" class="slider" min="0.5" max="2.5" step="0.1" value="1.0">
+                    <input type="range" id="pointSize" class="slider" min="0.5" max="2.5" step="0.1" value="1.0" aria-label="Tamanho dos pontos de medição">
                 </div>
                 
+                <button class="button" id="undoLastPoint">↩️ Desfazer Ponto</button>
                 <button class="button" id="clearMeasurements">🗑️ Limpar Medições</button>
                 <button class="button" id="exportMeasurements">📋 Exportar Medições</button>
                 <button class="button" id="testCursor" style="font-size: 10px;">🔧 Testar Cursor</button>
@@ -551,7 +552,7 @@
                         <span>Escala</span>
                         <span id="scaleValue">1.0</span>
                     </div>
-                    <input type="range" id="scaleSlider" class="slider" min="0.1" max="3" step="0.1" value="1">
+                    <input type="range" id="scaleSlider" class="slider" min="0.1" max="3" step="0.1" value="1" aria-label="Escala do modelo">
                 </div>
                 
                 <button class="button" id="resetView">Resetar Visualização</button>
@@ -1168,7 +1169,45 @@
                 this.measurementGroup.add(sprite);
                 this.currentMeasurement.objects.push(sprite);
             }
-            
+
+            undoLastMeasurementPoint() {
+                if (!this.currentMeasurement || this.currentMeasurement.points.length === 0) {
+                    console.log('⚠️ Nenhum ponto para desfazer');
+                    return;
+                }
+
+                // The first point only adds a sphere; every subsequent point also adds
+                // a connecting line and a distance label (3 objects instead of 1).
+                const isFirstPoint = this.currentMeasurement.points.length === 1;
+                const objectsToRemove = isFirstPoint ? 1 : 3;
+
+                for (let i = 0; i < objectsToRemove; i++) {
+                    const obj = this.currentMeasurement.objects.pop();
+                    if (!obj) continue;
+                    this.measurementGroup.remove(obj);
+                    if (obj.geometry) obj.geometry.dispose();
+                    if (obj.material) {
+                        if (Array.isArray(obj.material)) {
+                            obj.material.forEach(mat => mat.dispose());
+                        } else {
+                            obj.material.dispose();
+                        }
+                    }
+                }
+
+                this.currentMeasurement.points.pop();
+                if (!isFirstPoint) {
+                    this.currentMeasurement.lines.pop();
+                }
+
+                if (isFirstPoint) {
+                    this.currentMeasurement = null;
+                    console.log('↩️ Último ponto desfeito (medição cancelada)');
+                } else {
+                    console.log('↩️ Último ponto desfeito');
+                }
+            }
+
             finishCurrentMeasurement() {
                 if (this.currentMeasurement) {
                     // Calculate total distance
@@ -1496,6 +1535,10 @@
                             canvas.style.cursor = 'crosshair !important';
                         }
                     }, 100);
+                });
+
+                document.getElementById('undoLastPoint').addEventListener('click', () => {
+                    this.undoLastMeasurementPoint();
                 });
 
                 document.getElementById('clearMeasurements').addEventListener('click', () => {
