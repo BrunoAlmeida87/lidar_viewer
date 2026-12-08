@@ -515,7 +515,6 @@
                 <button class="button" id="undoLastPoint">↩️ Desfazer Ponto</button>
                 <button class="button" id="clearMeasurements">🗑️ Limpar Medições</button>
                 <button class="button" id="exportMeasurements">📋 Exportar Medições</button>
-                <button class="button" id="testCursor" style="font-size: 10px;">🔧 Testar Cursor</button>
                 
                 <div id="measurementsList" style="max-height: 150px; overflow-y: auto; margin-top: 10px;">
                     <!-- Lista de medições aparecerá aqui -->
@@ -650,14 +649,42 @@
 
                 // Memory monitoring
                 this.memoryInterval = null;
-                
+
+                this.cacheElements();
                 this.init();
                 this.setupEventListeners();
                 this.animate();
             }
 
+            // Caches every DOM element the viewer touches, looked up once here instead
+            // of via repeated document.getElementById calls throughout the class.
+            cacheElements() {
+                const ids = [
+                    'fpsCounter', 'qualityInfo', 'memoryUsage', 'memoryStatus',
+                    'fileInput', 'lightIntensity', 'lightIntensityValue',
+                    'ambientIntensity', 'ambientIntensityValue', 'exposure', 'exposureValue',
+                    'lightAngle', 'lightAngleValue', 'lightHeight', 'lightHeightValue',
+                    'softShadows', 'pixelRatio', 'pixelRatioValue', 'shadowQuality',
+                    'shadowQualityValue', 'antialiasing', 'hdrRendering', 'maxQuality',
+                    'balancedQuality', 'measurementMode', 'measurementStatus',
+                    'measurementInstructions', 'labelSize', 'labelSizeValue', 'pointSize',
+                    'pointSizeValue', 'undoLastPoint', 'clearMeasurements',
+                    'exportMeasurements', 'measurementsList', 'wireframe', 'showGrid',
+                    'showAxes', 'advancedLighting', 'collapseBtn', 'controls',
+                    'scaleSlider', 'scaleValue', 'resetView', 'centerModel', 'modelInfo',
+                    'modelStats', 'loading', 'error', 'errorMessage', 'info',
+                    'infoCollapseBtn', 'container', 'dragOverlay'
+                ];
+
+                this.el = {};
+                ids.forEach(id => {
+                    this.el[id] = document.getElementById(id);
+                });
+                this.el.canvasContainer = document.getElementById('canvas-container');
+            }
+
             init() {
-                const container = document.getElementById('canvas-container');
+                const container = this.el.canvasContainer;
                 
                 // Scene
                 this.scene = new THREE.Scene();
@@ -777,84 +804,91 @@
                 this.scene.add(this.pointLight);
             }
 
-            setMaxQuality() {
-                console.log('🔥 Aplicando qualidade máxima...');
-                
+            // Applies a quality preset's renderer/shadow/lighting settings and reflects
+            // them in the UI. setMaxQuality/setBalancedQuality just supply the numbers.
+            applyQualityPreset(preset) {
+                console.log(preset.startMessage);
+
                 // Renderer settings
-                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * 2, 3));
+                this.renderer.setPixelRatio(preset.pixelRatio);
                 this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
                 this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                this.renderer.toneMappingExposure = 1.2;
-                
-                // Enhanced visual settings
-                this.renderer.physicallyCorrectLights = true;
-                this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-                
-                // Shadow quality ultra
-                this.directionalLight.shadow.mapSize.width = 4096;
-                this.directionalLight.shadow.mapSize.height = 4096;
-                this.directionalLight.shadow.radius = 15;
-                this.directionalLight.shadow.blurSamples = 25;
-                this.pointLight.shadow.mapSize.width = 2048;
-                this.pointLight.shadow.mapSize.height = 2048;
-                
-                // Enhanced lighting for max quality
-                this.fillLight.intensity = 0.6;
-                this.rimLight.intensity = 0.4;
-                this.hemiLight.intensity = 0.4;
-                
+                this.renderer.toneMappingExposure = preset.exposure;
+
+                if (preset.enhancedVisuals) {
+                    // Enhanced visual settings
+                    this.renderer.physicallyCorrectLights = true;
+                    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+                }
+
+                // Shadow quality
+                this.directionalLight.shadow.mapSize.width = preset.dirShadowMapSize;
+                this.directionalLight.shadow.mapSize.height = preset.dirShadowMapSize;
+                this.directionalLight.shadow.radius = preset.shadowRadius;
+                if (preset.blurSamples !== undefined) {
+                    this.directionalLight.shadow.blurSamples = preset.blurSamples;
+                }
+                this.pointLight.shadow.mapSize.width = preset.pointShadowMapSize;
+                this.pointLight.shadow.mapSize.height = preset.pointShadowMapSize;
+
+                if (preset.enhancedLighting) {
+                    // Enhanced lighting for max quality
+                    this.fillLight.intensity = 0.6;
+                    this.rimLight.intensity = 0.4;
+                    this.hemiLight.intensity = 0.4;
+                }
+
                 // Update UI
-                document.getElementById('pixelRatio').value = 0;
-                document.getElementById('pixelRatioValue').textContent = 'Auto+';
-                document.getElementById('shadowQuality').value = 4;
-                document.getElementById('shadowQualityValue').textContent = 'Ultra';
-                document.getElementById('exposure').value = 1.2;
-                document.getElementById('exposureValue').textContent = '1.2';
-                document.getElementById('antialiasing').checked = true;
-                document.getElementById('hdrRendering').checked = true;
-                document.getElementById('softShadows').checked = true;
-                
+                if (preset.pixelRatioUILabel !== undefined) {
+                    this.el.pixelRatio.value = 0;
+                    this.el.pixelRatioValue.textContent = preset.pixelRatioUILabel;
+                }
+                this.el.shadowQuality.value = preset.shadowQualityValue;
+                this.el.shadowQualityValue.textContent = preset.shadowQualityLabel;
+                this.el.exposure.value = preset.exposure;
+                this.el.exposureValue.textContent = preset.exposure.toFixed(1);
+                this.el.antialiasing.checked = true;
+                this.el.hdrRendering.checked = true;
+                this.el.softShadows.checked = true;
+
                 // Force shadow map regeneration
-                this.directionalLight.shadow.map?.dispose();
-                this.directionalLight.shadow.map = null;
-                this.pointLight.shadow.map?.dispose();
-                this.pointLight.shadow.map = null;
-                
-                console.log('✅ Qualidade máxima aplicada! Pode impactar performance em dispositivos mais lentos.');
+                this.disposeShadowMaps();
+
+                console.log(preset.endMessage);
+            }
+
+            setMaxQuality() {
+                this.applyQualityPreset({
+                    pixelRatio: Math.min(window.devicePixelRatio * 2, 3),
+                    exposure: 1.2,
+                    enhancedVisuals: true,
+                    dirShadowMapSize: 4096,
+                    shadowRadius: 15,
+                    blurSamples: 25,
+                    pointShadowMapSize: 2048,
+                    enhancedLighting: true,
+                    pixelRatioUILabel: 'Auto+',
+                    shadowQualityValue: 4,
+                    shadowQualityLabel: 'Ultra',
+                    startMessage: '🔥 Aplicando qualidade máxima...',
+                    endMessage: '✅ Qualidade máxima aplicada! Pode impactar performance em dispositivos mais lentos.'
+                });
             }
 
             setBalancedQuality() {
-                console.log('⚖️ Aplicando qualidade balanceada...');
-                
-                // Renderer settings
-                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.25, 2));
-                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                this.renderer.toneMappingExposure = 1.0;
-                
-                // Shadow quality
-                this.directionalLight.shadow.mapSize.width = 2048;
-                this.directionalLight.shadow.mapSize.height = 2048;
-                this.directionalLight.shadow.radius = 8;
-                this.pointLight.shadow.mapSize.width = 1024;
-                this.pointLight.shadow.mapSize.height = 1024;
-                
-                // Update UI
-                document.getElementById('shadowQuality').value = 3;
-                document.getElementById('shadowQualityValue').textContent = 'Alta';
-                document.getElementById('exposure').value = 1.0;
-                document.getElementById('exposureValue').textContent = '1.0';
-                document.getElementById('antialiasing').checked = true;
-                document.getElementById('hdrRendering').checked = true;
-                document.getElementById('softShadows').checked = true;
-                
-                // Force shadow map regeneration
-                this.directionalLight.shadow.map?.dispose();
-                this.directionalLight.shadow.map = null;
-                this.pointLight.shadow.map?.dispose();
-                this.pointLight.shadow.map = null;
-                
-                console.log('✅ Qualidade balanceada aplicada!');
+                this.applyQualityPreset({
+                    pixelRatio: Math.min(window.devicePixelRatio * 1.25, 2),
+                    exposure: 1.0,
+                    enhancedVisuals: false,
+                    dirShadowMapSize: 2048,
+                    shadowRadius: 8,
+                    pointShadowMapSize: 1024,
+                    enhancedLighting: false,
+                    shadowQualityValue: 3,
+                    shadowQualityLabel: 'Alta',
+                    startMessage: '⚖️ Aplicando qualidade balanceada...',
+                    endMessage: '✅ Qualidade balanceada aplicada!'
+                });
             }
 
             updateLightPosition(angle, height) {
@@ -877,21 +911,7 @@
                 
                 model.traverse(child => {
                     if (child.isMesh) {
-                        // Dispose geometry
-                        if (child.geometry) {
-                            child.geometry.dispose();
-                        }
-                        
-                        // Dispose materials
-                        if (child.material) {
-                            if (Array.isArray(child.material)) {
-                                child.material.forEach(material => {
-                                    this.disposeMaterial(material);
-                                });
-                            } else {
-                                this.disposeMaterial(child.material);
-                            }
-                        }
+                        this.disposeObject3D(child);
                     }
                 });
                 
@@ -918,7 +938,26 @@
                 
                 material.dispose();
             }
-            
+
+            // Disposes a scene object's geometry and material(s) (textures included,
+            // via disposeMaterial). Shared by model and measurement cleanup so every
+            // caller gets the same, complete cleanup instead of a partial inline copy.
+            disposeObject3D(obj) {
+                if (!obj) return;
+
+                if (obj.geometry) {
+                    obj.geometry.dispose();
+                }
+
+                if (obj.material) {
+                    if (Array.isArray(obj.material)) {
+                        obj.material.forEach(mat => this.disposeMaterial(mat));
+                    } else {
+                        this.disposeMaterial(obj.material);
+                    }
+                }
+            }
+
             disposeShadowMaps() {
                 if (this.directionalLight.shadow.map) {
                     this.directionalLight.shadow.map.dispose();
@@ -937,9 +976,9 @@
                         const memory = Math.round(performance.memory.usedJSHeapSize / 1024 / 1024);
                         const total = Math.round(performance.memory.totalJSHeapSize / 1024 / 1024);
                         
-                        document.getElementById('memoryUsage').textContent = `${memory}/${total}MB`;
+                        this.el.memoryUsage.textContent = `${memory}/${total}MB`;
                         
-                        const memoryStatus = document.getElementById('memoryStatus');
+                        const memoryStatus = this.el.memoryStatus;
                         if (memory > total * 0.8) {
                             memoryStatus.textContent = '⚠️ Alta';
                             memoryStatus.style.color = '#f44336';
@@ -951,8 +990,8 @@
                             memoryStatus.style.color = '#4caf50';
                         }
                     } else {
-                        document.getElementById('memoryUsage').textContent = 'N/A';
-                        document.getElementById('memoryStatus').textContent = 'N/S';
+                        this.el.memoryUsage.textContent = 'N/A';
+                        this.el.memoryStatus.textContent = 'N/S';
                     }
                 }, 2000);
             }
@@ -962,84 +1001,74 @@
             toggleMeasurementMode(enabled) {
                 this.measurementMode = enabled;
                 const canvas = this.renderer.domElement;
-                const container = document.getElementById('canvas-container');
-                const status = document.getElementById('measurementStatus');
-                const instructions = document.getElementById('measurementInstructions');
-                
-                console.log(`📏 Modo medição: ${enabled ? 'ATIVANDO' : 'DESATIVANDO'}`);
-                
+                const container = this.el.canvasContainer;
+                const status = this.el.measurementStatus;
+                const instructions = this.el.measurementInstructions;
+
                 if (enabled) {
                     // Change cursor
                     canvas.style.cursor = 'crosshair';
                     container.style.cursor = 'crosshair';
                     document.body.style.cursor = 'crosshair';
-                    
+
                     // Update UI
                     status.textContent = '🎯 ATIVO';
                     status.style.color = '#4caf50';
                     instructions.style.display = 'block';
-                    
+
                     // Disable orbit controls
                     this.controls.enabled = false;
-                    
+
                     // Add click listener
                     canvas.addEventListener('click', this.boundMeasurementClick);
-                    
-                    console.log('✅ Modo medição ATIVO');
-                    console.log('🎯 Cursor deve aparecer como cruz (+)');
-                    console.log('🖱️ Clique nos pontos do modelo 3D para medir');
-                    
+
+                    console.log('📏 Modo medição ATIVO — clique nos pontos do modelo 3D para medir');
+
                 } else {
                     // Reset cursor
                     canvas.style.cursor = '';
                     container.style.cursor = '';
                     document.body.style.cursor = '';
-                    
+
                     // Update UI
                     status.textContent = '';
                     instructions.style.display = 'none';
-                    
+
                     // Re-enable orbit controls
                     this.controls.enabled = true;
-                    
+
                     // Remove click listener
                     canvas.removeEventListener('click', this.boundMeasurementClick);
-                    
+
                     // Finish current measurement
                     this.finishCurrentMeasurement();
-                    
-                    console.log('✅ Modo medição DESATIVADO');
-                    console.log('🖱️ Controles de câmera restaurados');
+
+                    console.log('📏 Modo medição desativado — controles de câmera restaurados');
                 }
             }
             
             onMeasurementClick(event) {
                 if (!this.measurementMode || !this.currentModel) {
-                    console.log('⚠️ Modo medição inativo ou modelo não carregado');
                     return;
                 }
-                
+
                 // Prevent event bubbling
                 event.preventDefault();
                 event.stopPropagation();
-                
+
                 const rect = this.renderer.domElement.getBoundingClientRect();
                 this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
                 this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-                
-                console.log(`🖱️ Clique detectado em: (${this.mouse.x.toFixed(2)}, ${this.mouse.y.toFixed(2)})`);
-                
+
                 this.raycaster.setFromCamera(this.mouse, this.camera);
                 const intersects = this.raycaster.intersectObject(this.currentModel, true);
-                
+
                 if (intersects.length > 0) {
                     const point = intersects[0].point;
-                    console.log(`🎯 Intersecção encontrada em: (${point.x.toFixed(3)}, ${point.y.toFixed(3)}, ${point.z.toFixed(3)})`);
                     this.addMeasurementPoint(point);
                 } else {
-                    console.log('❌ Nenhuma intersecção encontrada - clique diretamente no modelo 3D');
                     // Visual feedback for missed clicks
-                    const status = document.getElementById('measurementStatus');
+                    const status = this.el.measurementStatus;
                     const originalText = status.textContent;
                     status.textContent = '❌ Clique no modelo!';
                     status.style.color = '#f44336';
@@ -1185,14 +1214,7 @@
                     const obj = this.currentMeasurement.objects.pop();
                     if (!obj) continue;
                     this.measurementGroup.remove(obj);
-                    if (obj.geometry) obj.geometry.dispose();
-                    if (obj.material) {
-                        if (Array.isArray(obj.material)) {
-                            obj.material.forEach(mat => mat.dispose());
-                        } else {
-                            obj.material.dispose();
-                        }
-                    }
+                    this.disposeObject3D(obj);
                 }
 
                 this.currentMeasurement.points.pop();
@@ -1226,7 +1248,7 @@
             }
             
             updateMeasurementsList() {
-                const listElement = document.getElementById('measurementsList');
+                const listElement = this.el.measurementsList;
                 listElement.innerHTML = '';
                 
                 this.measurements.forEach((measurement, index) => {
@@ -1246,47 +1268,35 @@
             }
             
             clearAllMeasurements() {
-                // Dispose geometries and materials
+                // Dispose geometries and materials (completed measurements, plus any
+                // in-progress one so its objects aren't orphaned when removed below)
                 this.measurements.forEach(measurement => {
-                    measurement.objects.forEach(obj => {
-                        if (obj.geometry) obj.geometry.dispose();
-                        if (obj.material) {
-                            if (Array.isArray(obj.material)) {
-                                obj.material.forEach(mat => mat.dispose());
-                            } else {
-                                obj.material.dispose();
-                            }
-                        }
-                    });
+                    measurement.objects.forEach(obj => this.disposeObject3D(obj));
                 });
-                
+                if (this.currentMeasurement) {
+                    this.currentMeasurement.objects.forEach(obj => this.disposeObject3D(obj));
+                }
+
                 // Clear scene
                 this.measurementGroup.clear();
                 this.measurements = [];
                 this.currentMeasurement = null;
                 this.updateMeasurementsList();
-                
+
                 console.log('🗑️ Todas as medições foram removidas');
             }
-            
+
             deleteMeasurement(id) {
                 const measurementIndex = this.measurements.findIndex(m => m.id === id);
                 if (measurementIndex !== -1) {
                     const measurement = this.measurements[measurementIndex];
-                    
+
                     // Remove objects from scene and dispose
                     measurement.objects.forEach(obj => {
                         this.measurementGroup.remove(obj);
-                        if (obj.geometry) obj.geometry.dispose();
-                        if (obj.material) {
-                            if (Array.isArray(obj.material)) {
-                                obj.material.forEach(mat => mat.dispose());
-                            } else {
-                                obj.material.dispose();
-                            }
-                        }
+                        this.disposeObject3D(obj);
                     });
-                    
+
                     this.measurements.splice(measurementIndex, 1);
                     this.updateMeasurementsList();
                     console.log(`🗑️ Medição ${measurementIndex + 1} removida`);
@@ -1388,14 +1398,14 @@
 
             setupEventListeners() {
                 // File input
-                document.getElementById('fileInput').addEventListener('change', (event) => {
+                this.el.fileInput.addEventListener('change', (event) => {
                     const file = event.target.files[0];
                     if (file) this.loadModel(file);
                 });
 
                 // Drag & Drop
-                const container = document.getElementById('container');
-                const dragOverlay = document.getElementById('dragOverlay');
+                const container = this.el.container;
+                const dragOverlay = this.el.dragOverlay;
 
                 container.addEventListener('dragover', (e) => {
                     e.preventDefault();
@@ -1419,40 +1429,40 @@
                 });
 
                 // Controles de iluminação avançados
-                document.getElementById('lightIntensity').addEventListener('input', (e) => {
+                this.el.lightIntensity.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     this.directionalLight.intensity = value;
-                    document.getElementById('lightIntensityValue').textContent = value.toFixed(1);
+                    this.el.lightIntensityValue.textContent = value.toFixed(1);
                 });
 
-                document.getElementById('ambientIntensity').addEventListener('input', (e) => {
+                this.el.ambientIntensity.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     this.ambientLight.intensity = value;
                     this.hemiLight.intensity = value * 0.75;
-                    document.getElementById('ambientIntensityValue').textContent = value.toFixed(1);
+                    this.el.ambientIntensityValue.textContent = value.toFixed(1);
                 });
 
-                document.getElementById('exposure').addEventListener('input', (e) => {
+                this.el.exposure.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     this.renderer.toneMappingExposure = value;
-                    document.getElementById('exposureValue').textContent = value.toFixed(1);
+                    this.el.exposureValue.textContent = value.toFixed(1);
                 });
 
-                document.getElementById('lightAngle').addEventListener('input', (e) => {
+                this.el.lightAngle.addEventListener('input', (e) => {
                     const angle = parseInt(e.target.value);
-                    const height = parseInt(document.getElementById('lightHeight').value);
+                    const height = parseInt(this.el.lightHeight.value);
                     this.updateLightPosition(angle, height);
-                    document.getElementById('lightAngleValue').textContent = angle + '°';
+                    this.el.lightAngleValue.textContent = angle + '°';
                 });
 
-                document.getElementById('lightHeight').addEventListener('input', (e) => {
+                this.el.lightHeight.addEventListener('input', (e) => {
                     const height = parseInt(e.target.value);
-                    const angle = parseInt(document.getElementById('lightAngle').value);
+                    const angle = parseInt(this.el.lightAngle.value);
                     this.updateLightPosition(angle, height);
-                    document.getElementById('lightHeightValue').textContent = height.toString();
+                    this.el.lightHeightValue.textContent = height.toString();
                 });
 
-                document.getElementById('softShadows').addEventListener('change', (e) => {
+                this.el.softShadows.addEventListener('change', (e) => {
                     if (e.target.checked) {
                         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
                         this.directionalLight.shadow.radius = 10;
@@ -1463,15 +1473,17 @@
                 });
 
                 // Controles de qualidade
-                document.getElementById('pixelRatio').addEventListener('input', (e) => {
+                this.el.pixelRatio.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     const ratio = value === 0 ? window.devicePixelRatio : value;
                     this.renderer.setPixelRatio(ratio);
-                    document.getElementById('pixelRatioValue').textContent = 
+                    this.el.pixelRatioValue.textContent = 
                         value === 0 ? 'Auto' : value.toFixed(2) + 'x';
                 });
 
-                document.getElementById('shadowQuality').addEventListener('input', (e) => {
+                // 'change' (not 'input'): disposing/resizing shadow maps is expensive,
+                // so only do it once the user releases the slider, not on every tick.
+                this.el.shadowQuality.addEventListener('change', (e) => {
                     const quality = parseInt(e.target.value);
                     const sizes = [512, 1024, 2048, 4096];
                     const labels = ['Baixa', 'Média', 'Alta', 'Ultra'];
@@ -1485,11 +1497,11 @@
                     this.pointLight.shadow.mapSize.width = size / 2;
                     this.pointLight.shadow.mapSize.height = size / 2;
                     
-                    document.getElementById('shadowQualityValue').textContent = labels[quality - 1];
+                    this.el.shadowQualityValue.textContent = labels[quality - 1];
                     console.log(`🌟 Qualidade das sombras: ${labels[quality - 1]} (${size}px)`);
                 });
 
-                document.getElementById('antialiasing').addEventListener('change', (e) => {
+                this.el.antialiasing.addEventListener('change', (e) => {
                     // Note: This would require renderer recreation for full effect
                     // For now, we'll just toggle FXAA-like effects
                     if (e.target.checked) {
@@ -1499,7 +1511,7 @@
                     }
                 });
 
-                document.getElementById('hdrRendering').addEventListener('change', (e) => {
+                this.el.hdrRendering.addEventListener('change', (e) => {
                     if (e.target.checked) {
                         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
                         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1510,92 +1522,55 @@
                 });
 
                 // Botões de preset de qualidade
-                document.getElementById('maxQuality').addEventListener('click', () => {
+                this.el.maxQuality.addEventListener('click', () => {
                     this.setMaxQuality();
                 });
 
-                document.getElementById('balancedQuality').addEventListener('click', () => {
+                this.el.balancedQuality.addEventListener('click', () => {
                     this.setBalancedQuality();
                 });
 
                 // Measurement controls
-                document.getElementById('measurementMode').addEventListener('change', (e) => {
+                this.el.measurementMode.addEventListener('change', (e) => {
                     const enabled = e.target.checked;
                     this.toggleMeasurementMode(enabled);
-                    
-                    // Debug cursor state
-                    setTimeout(() => {
-                        const canvas = this.renderer.domElement;
-                        const computedStyle = window.getComputedStyle(canvas);
-                        console.log(`🖱️ Cursor atual: "${computedStyle.cursor}"`);
-                        
-                        if (enabled && computedStyle.cursor !== 'crosshair') {
-                            console.log('⚠️ PROBLEMA: Cursor não mudou para crosshair!');
-                            console.log('🔧 Forçando cursor...');
-                            canvas.style.cursor = 'crosshair !important';
-                        }
-                    }, 100);
                 });
 
-                document.getElementById('undoLastPoint').addEventListener('click', () => {
+                this.el.undoLastPoint.addEventListener('click', () => {
                     this.undoLastMeasurementPoint();
                 });
 
-                document.getElementById('clearMeasurements').addEventListener('click', () => {
+                this.el.clearMeasurements.addEventListener('click', () => {
                     this.clearAllMeasurements();
                 });
 
-                document.getElementById('exportMeasurements').addEventListener('click', () => {
+                this.el.exportMeasurements.addEventListener('click', () => {
                     this.exportMeasurements();
                 });
 
-                document.getElementById('testCursor').addEventListener('click', () => {
-                    const canvas = this.renderer.domElement;
-                    const container = document.getElementById('canvas-container');
-                    
-                    console.log('🔧 TESTE DE CURSOR:');
-                    console.log('Canvas cursor:', window.getComputedStyle(canvas).cursor);
-                    console.log('Container cursor:', window.getComputedStyle(container).cursor);
-                    console.log('Body cursor:', window.getComputedStyle(document.body).cursor);
-                    
-                    // Force crosshair cursor
-                    canvas.style.setProperty('cursor', 'crosshair', 'important');
-                    container.style.setProperty('cursor', 'crosshair', 'important');
-                    document.body.style.setProperty('cursor', 'crosshair', 'important');
-                    
-                    setTimeout(() => {
-                        console.log('Após forçar:');
-                        console.log('Canvas cursor:', window.getComputedStyle(canvas).cursor);
-                    }, 100);
-                    
-                    alert('Cursor deve estar como cruz (+) agora. Se não estiver, pode ser um problema do navegador.');
-                });
-
                 // Measurement size controls
-                document.getElementById('labelSize').addEventListener('input', (e) => {
+                this.el.labelSize.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     this.labelSizeMultiplier = value;
-                    document.getElementById('labelSizeValue').textContent = value.toFixed(1) + 'x';
+                    this.el.labelSizeValue.textContent = value.toFixed(1) + 'x';
                     this.updateMeasurementScales();
-                    console.log(`📝 Tamanho dos labels: ${value.toFixed(1)}x`);
-                    
+
                     // Visual feedback
-                    const valueElement = document.getElementById('labelSizeValue');
+                    const valueElement = this.el.labelSizeValue;
                     valueElement.style.color = '#4caf50';
                     setTimeout(() => {
                         valueElement.style.color = '#b0bec5';
                     }, 500);
                 });
 
-                document.getElementById('pointSize').addEventListener('input', (e) => {
+                this.el.pointSize.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     this.pointSizeMultiplier = value;
-                    document.getElementById('pointSizeValue').textContent = value.toFixed(1) + 'x';
+                    this.el.pointSizeValue.textContent = value.toFixed(1) + 'x';
                     this.updateMeasurementScales();
-                    console.log(`📍 Tamanho dos pontos: ${value.toFixed(1)}x`);
-                    
+
                     // Visual feedback
-                    const valueElement = document.getElementById('pointSizeValue');
+                    const valueElement = this.el.pointSizeValue;
                     valueElement.style.color = '#4caf50';
                     setTimeout(() => {
                         valueElement.style.color = '#b0bec5';
@@ -1603,9 +1578,9 @@
                 });
 
                 // Info panel collapse
-                document.getElementById('infoCollapseBtn').addEventListener('click', () => {
-                    const info = document.getElementById('info');
-                    const btn = document.getElementById('infoCollapseBtn');
+                this.el.infoCollapseBtn.addEventListener('click', () => {
+                    const info = this.el.info;
+                    const btn = this.el.infoCollapseBtn;
                     
                     if (info.classList.contains('collapsed')) {
                         info.classList.remove('collapsed');
@@ -1617,7 +1592,7 @@
                 });
 
                 // Advanced lighting control
-                document.getElementById('advancedLighting').addEventListener('change', (e) => {
+                this.el.advancedLighting.addEventListener('change', (e) => {
                     const enabled = e.target.checked;
                     this.fillLight.visible = enabled;
                     this.rimLight.visible = enabled;
@@ -1627,9 +1602,9 @@
                 });
 
                 // Collapse/expand controls
-                document.getElementById('collapseBtn').addEventListener('click', () => {
-                    const controls = document.getElementById('controls');
-                    const btn = document.getElementById('collapseBtn');
+                this.el.collapseBtn.addEventListener('click', () => {
+                    const controls = this.el.controls;
+                    const btn = this.el.collapseBtn;
                     
                     if (controls.classList.contains('collapsed')) {
                         controls.classList.remove('collapsed');
@@ -1641,45 +1616,45 @@
                 });
 
                 // Controles de visualização originais
-                document.getElementById('wireframe').addEventListener('change', (e) => {
+                this.el.wireframe.addEventListener('change', (e) => {
                     this.toggleWireframe(e.target.checked);
                 });
 
-                document.getElementById('showGrid').addEventListener('change', (e) => {
+                this.el.showGrid.addEventListener('change', (e) => {
                     this.gridHelper.visible = e.target.checked;
                 });
 
-                document.getElementById('showAxes').addEventListener('change', (e) => {
+                this.el.showAxes.addEventListener('change', (e) => {
                     this.axesHelper.visible = e.target.checked;
                 });
 
-                document.getElementById('scaleSlider').addEventListener('input', (e) => {
+                this.el.scaleSlider.addEventListener('input', (e) => {
                     const value = parseFloat(e.target.value);
                     if (this.currentModel) {
                         this.currentModel.scale.setScalar(value);
                     }
-                    document.getElementById('scaleValue').textContent = value.toFixed(1);
+                    this.el.scaleValue.textContent = value.toFixed(1);
                 });
 
-                document.getElementById('resetView').addEventListener('click', () => {
+                this.el.resetView.addEventListener('click', () => {
                     this.resetView();
                 });
 
-                document.getElementById('centerModel').addEventListener('click', () => {
+                this.el.centerModel.addEventListener('click', () => {
                     this.centerModel();
                 });
             }
 
             showError(message) {
-                document.getElementById('loading').style.display = 'none';
-                document.getElementById('errorMessage').textContent = message;
-                document.getElementById('error').style.display = 'block';
+                this.el.loading.style.display = 'none';
+                this.el.errorMessage.textContent = message;
+                this.el.error.style.display = 'block';
                 console.error('GLTFViewer Error:', message);
             }
 
             loadModel(file) {
-                const loading = document.getElementById('loading');
-                const error = document.getElementById('error');
+                const loading = this.el.loading;
+                const error = this.el.error;
                 loading.style.display = 'block';
                 error.style.display = 'none';
 
@@ -1696,7 +1671,7 @@
                 }
 
                 // Esconder informações do modelo anterior
-                document.getElementById('modelInfo').style.display = 'none';
+                this.el.modelInfo.style.display = 'none';
                 
                 // Clear measurements when loading new model
                 this.clearAllMeasurements();
@@ -1781,26 +1756,11 @@
                         meshCount++;
                         const verts = child.geometry.attributes.position?.count || 0;
                         vertexCount += verts;
-                        
-                        console.log(`Mesh: ${child.name || 'unnamed'}`, {
-                            vertices: verts,
-                            hasNormals: !!child.geometry.attributes.normal,
-                            hasUV: !!child.geometry.attributes.uv,
-                            material: child.material?.type || 'none'
-                        });
-                        
+
                         if (child.material) {
                             if (Array.isArray(child.material)) {
                                 materialCount += child.material.length;
-                                child.material.forEach((mat, i) => {
-                                    console.log(`  Material ${i}:`, {
-                                        type: mat.type,
-                                        hasMap: !!mat.map,
-                                        hasNormalMap: !!mat.normalMap,
-                                        hasRoughnessMap: !!mat.roughnessMap,
-                                        color: mat.color?.getHex(),
-                                        transparent: mat.transparent
-                                    });
+                                child.material.forEach((mat) => {
                                     if (mat.map || mat.normalMap || mat.roughnessMap) {
                                         textureCount++;
                                         hasTextures = true;
@@ -1808,14 +1768,6 @@
                                 });
                             } else {
                                 materialCount++;
-                                console.log(`  Material:`, {
-                                    type: child.material.type,
-                                    hasMap: !!child.material.map,
-                                    hasNormalMap: !!child.material.normalMap,
-                                    hasRoughnessMap: !!child.material.roughnessMap,
-                                    color: child.material.color?.getHex(),
-                                    transparent: child.material.transparent
-                                });
                                 if (child.material.map || child.material.normalMap || child.material.roughnessMap) {
                                     textureCount++;
                                     hasTextures = true;
@@ -1828,8 +1780,8 @@
                 console.log(`📊 Modelo carregado: ${meshCount} meshes, ${materialCount} materiais, ${textureCount} texturas`);
                 
                 // Exibir informações na interface
-                const modelInfo = document.getElementById('modelInfo');
-                const modelStats = document.getElementById('modelStats');
+                const modelInfo = this.el.modelInfo;
+                const modelStats = this.el.modelStats;
                 modelInfo.style.display = 'block';
                 modelStats.innerHTML = `
                     • ${meshCount} objetos 3D<br>
@@ -1843,19 +1795,15 @@
             setupLidarMaterials(model) {
                 model.traverse((child) => {
                     if (child.isMesh) {
-                        console.log('Processando mesh:', child.name, 'Vértices:', child.geometry.attributes.position?.count || 0);
-                        
                         // Preservar materiais originais e apenas otimizar
                         if (child.material) {
                             const pointCount = child.geometry.attributes.position?.count || 0;
-                            console.log('Point count:', pointCount, 'Material:', child.material.type);
-                            
+
                             // Verificar se realmente é um point cloud sem texturas
                             const hasTextures = child.material.map || child.material.normalMap || child.material.roughnessMap || child.material.metalnessMap;
                             const isLikelyPointCloud = pointCount > 5000 && !hasTextures;
-                            
+
                             if (isLikelyPointCloud) {
-                                console.log('Detectado point cloud LIDAR, aplicando material otimizado');
                                 // Apenas para point clouds sem texturas
                                 if (child.material.isMaterial && !hasTextures) {
                                     child.material.color = new THREE.Color(0x64ffda);
@@ -1863,7 +1811,6 @@
                                     child.material.opacity = 0.8;
                                 }
                             } else {
-                                console.log('Preservando material original com texturas/cores');
                                 // Preservar materiais originais, apenas melhorar renderização
                                 if (Array.isArray(child.material)) {
                                     child.material.forEach(mat => {
@@ -1940,13 +1887,13 @@
                 this.controls.update();
                 
                 // Reset iluminação
-                document.getElementById('lightIntensity').value = 1.2;
-                document.getElementById('ambientIntensity').value = 0.4;
-                document.getElementById('exposure').value = 1.0;
-                document.getElementById('lightAngle').value = 45;
-                document.getElementById('lightHeight').value = 10;
-                document.getElementById('scaleSlider').value = 1;
-                document.getElementById('wireframe').checked = false;
+                this.el.lightIntensity.value = 1.2;
+                this.el.ambientIntensity.value = 0.4;
+                this.el.exposure.value = 1.0;
+                this.el.lightAngle.value = 45;
+                this.el.lightHeight.value = 10;
+                this.el.scaleSlider.value = 1;
+                this.el.wireframe.checked = false;
                 
                 this.directionalLight.intensity = 1.2;
                 this.ambientLight.intensity = 0.4;
@@ -1959,18 +1906,18 @@
                 }
                 
                 // Update displays
-                document.getElementById('lightIntensityValue').textContent = '1.2';
-                document.getElementById('ambientIntensityValue').textContent = '0.4';
-                document.getElementById('exposureValue').textContent = '1.0';
-                document.getElementById('lightAngleValue').textContent = '45°';
-                document.getElementById('lightHeightValue').textContent = '10';
-                document.getElementById('scaleValue').textContent = '1.0';
+                this.el.lightIntensityValue.textContent = '1.2';
+                this.el.ambientIntensityValue.textContent = '0.4';
+                this.el.exposureValue.textContent = '1.0';
+                this.el.lightAngleValue.textContent = '45°';
+                this.el.lightHeightValue.textContent = '10';
+                this.el.scaleValue.textContent = '1.0';
                 
                 console.log('🔄 Visualização resetada');
             }
 
             onWindowResize() {
-                const container = document.getElementById('canvas-container');
+                const container = this.el.canvasContainer;
                 this.camera.aspect = container.clientWidth / container.clientHeight;
                 this.camera.updateProjectionMatrix();
                 this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -1986,10 +1933,10 @@
                 this.frameCount++;
                 if (currentTime - this.lastTime >= 1000) {
                     this.fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastTime));
-                    document.getElementById('fpsCounter').textContent = `FPS: ${this.fps}`;
+                    this.el.fpsCounter.textContent = `FPS: ${this.fps}`;
                     
                     // Update quality info based on FPS
-                    const qualityElement = document.getElementById('qualityInfo');
+                    const qualityElement = this.el.qualityInfo;
                     if (this.fps >= 55) {
                         qualityElement.textContent = '⚡ Excelente';
                         qualityElement.style.color = '#4caf50';
@@ -2073,7 +2020,6 @@
 
         // Inicializar o visualizador quando a página carregar
         window.addEventListener('DOMContentLoaded', () => {
-                            console.log('🚀 Iniciando GLTFViewer avançado com sistema de medição adaptativo...');
             if (!isWebGLAvailable()) {
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('error').style.display = 'block';
@@ -2085,15 +2031,15 @@
                 // Make viewer globally accessible for measurement controls
                 window.viewer = new GLTFViewer();
                 const viewer = window.viewer;
-                
+
                 // Aplicar qualidade balanceada por padrão após 1 segundo
                 setTimeout(() => {
                     viewer.setBalancedQuality();
                     console.log('🎯 Configuração inicial: Qualidade balanceada aplicada');
                 }, 1000);
-                
+
                 console.log('✅ GLTFViewer inicializado com sucesso');
-                
+
                 // Log das capacidades do dispositivo
                 console.log('💻 Capacidades do dispositivo:', {
                     devicePixelRatio: window.devicePixelRatio,
@@ -2102,17 +2048,12 @@
                     maxAnisotropy: viewer.renderer.capabilities.getMaxAnisotropy(),
                     memorySupport: !!performance.memory
                 });
-                
+
                 // Cleanup on page unload
                 window.addEventListener('beforeunload', () => {
                     viewer.destroy();
                 });
-                
-                console.log('📏 Sistema de medição adaptativo e customizável implementado!');
-                console.log('🎛️ Painéis minimizáveis implementados (controles + instruções)');
-                console.log('📐 Controles de tamanho para pontos e labels de medição');
-                console.log('ℹ️ Painel de instruções agora pode ser minimizado');
-                
+
             } catch (error) {
                 console.error('❌ Erro ao inicializar GLTFViewer:', error);
                 document.getElementById('error').style.display = 'block';
