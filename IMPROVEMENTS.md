@@ -10,6 +10,12 @@ A tracked list of enhancements considered while reviewing this repo, deliberatel
 - ~~GitHub Actions → GitHub Pages deploy~~ — added (`.github/workflows/pages.yml`), deploys `main` on every push.
 - ~~Measurement UX: undo last point~~ — added an "↩️ Desfazer Ponto" button.
 - ~~Accessibility: ARIA labels on sliders~~ — added `aria-label` to every `<input type="range">` (they previously relied on a sibling `<span>` with no programmatic association).
+- ~~Memory leak in measurement cleanup~~ — `clearAllMeasurements`/`deleteMeasurement`/undo all disposed `geometry`/`material` inline but never the sprite label's `CanvasTexture`; added a shared `disposeObject3D()` (reusing the existing `disposeMaterial()`, which does dispose textures) used by all cleanup paths, including the model-swap path and the previously-unhandled in-progress measurement on "Limpar Medições".
+- ~~Duplicated quality-preset code~~ — `setMaxQuality`/`setBalancedQuality` each reimplemented the same ~40 lines; unified into one `applyQualityPreset(config)` with the two methods just supplying their numbers.
+- ~~Shadow-quality slider churn~~ — it disposed and resized both shadow maps on every `input` tick while dragging; switched to `change` so that only happens once, on release.
+- ~~~106 scattered `document.getElementById` calls~~ — added a `cacheElements()` pass (`this.el.*`) run once at startup; every in-class lookup now reads from that cache instead of querying the DOM again.
+- ~~"🔧 Testar Cursor" debug button~~ — removed; it was leftover development tooling (forced a cursor style and showed an `alert()`), not a feature for end users.
+- ~~Verbose/noisy `console.log` calls~~ — trimmed the per-mesh/per-material dumps in `logModelInfo`/`setupLidarMaterials` (would flood the console on real scans with many meshes), the per-click/per-drag-tick logs in the measurement tool, and the self-congratulatory feature-announcement lines on startup — kept the lifecycle-level logs (model loaded, measurement finished, errors).
 
 ## Architecture & maintainability
 - **Split the `GLTFViewer` class into modules.** It's ~1450 lines covering scene setup, lighting, quality presets, the measurement system, and UI wiring in one file. Breaking it into ES modules (e.g. `viewer.js`, `lighting.js`, `measurement.js`, `ui.js`) imported from `index.html` would make each concern easier to review and test independently, at the cost of introducing multiple files where there's currently one.
